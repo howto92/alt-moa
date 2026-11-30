@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinName } from "./coin-name";
 import { useMemo, useState } from "react";
 import { GLOBALS, type Row } from "@/lib/rows";
 
@@ -48,10 +49,10 @@ export function Capsule({ spot, perp }: { spot: boolean; perp: boolean }) {
       aria-label={`현물 ${spot ? "상장" : "없음"}, 선물 ${perp ? "상장" : "없음"}`}
     >
       <span
-        className={`h-3.5 w-3.5 rounded-l-full ${spot ? "bg-spot" : "bg-line/60"}`}
+        className={`h-3.5 w-3.5 rounded-l-full ${spot ? "bg-spot" : "bg-line"}`}
       />
       <span
-        className={`h-3.5 w-3.5 rounded-r-full ${perp ? "bg-perp" : "bg-line/60"}`}
+        className={`h-3.5 w-3.5 rounded-r-full ${perp ? "bg-perp" : "bg-line"}`}
       />
     </span>
   );
@@ -60,27 +61,21 @@ export function Capsule({ spot, perp }: { spot: boolean; perp: boolean }) {
 export function KrChip({ quotes }: { quotes: string[] }) {
   if (quotes.length === 0) return <span className="text-line">–</span>;
   if (quotes.includes("KRW")) {
-    return (
-      <span className="rounded-sm bg-kr px-1.5 text-xs font-semibold text-night">
-        원화
-      </span>
-    );
+    return "원화";
   }
   return (
-    <span className="rounded-sm border border-line px-1.5 text-xs text-dim">
-      {quotes.join("·")}
-    </span>
+    <span className="text-xs text-dim">{quotes.join("·")}</span>
   );
 }
 
 export function Funding({ funding }: { funding: Row["funding"] }) {
   if (!funding) return <span className="text-line">–</span>;
   const pct = funding.rate8h * 100;
-  const tone = pct > 0.005 ? "text-kr" : pct < -0.005 ? "text-spot" : "text-dim";
+  const tone = pct > 0.005 ? "text-up" : pct < -0.005 ? "text-down" : "text-dim";
   return (
     <span title={funding.detail} className="whitespace-nowrap">
       {funding.minHours !== null && funding.minHours < 8 && (
-        <span className="mr-1.5 rounded-sm border border-line px-1 text-xs text-dim">
+        <span className="mr-1.5 text-xs text-dim">
           {funding.minHours}시간
         </span>
       )}
@@ -133,16 +128,16 @@ export function ListingTable({ rows }: { rows: Row[] }) {
       <th
         key={k}
         aria-sort={on ? (sort.desc ? "descending" : "ascending") : undefined}
-        className={`px-3 py-2.5 font-medium ${left ? "sticky left-0 z-20 bg-panel text-left" : "text-right"}`}
+        className={`px-3 py-2.5 font-medium ${left ? "sticky left-0 z-20 bg-paper text-left" : "text-right"}`}
       >
         <button
           onClick={() =>
             setSort({ key: k, desc: on ? !sort.desc : k !== "base" })
           }
-          className={`whitespace-nowrap hover:text-ink ${on ? "text-ink" : ""}`}
+          className={`press whitespace-nowrap hover:text-ink ${on ? "text-ink" : ""}`}
         >
           {SORTS[k].label}
-          <span className="ml-1 inline-block w-2 text-perp">
+          <span className="ml-1 inline-block w-2">
             {on ? (sort.desc ? "↓" : "↑") : ""}
           </span>
         </button>
@@ -152,36 +147,33 @@ export function ListingTable({ rows }: { rows: Row[] }) {
 
   return (
     <section className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="코인 검색 (예: MYX)"
           aria-label="코인 검색"
-          className="w-48 rounded border border-line bg-panel px-3 py-1.5 text-sm placeholder:text-dim"
+          className="w-48 rounded-md bg-wash px-3 py-1.5 text-sm placeholder:text-dim"
         />
         {(Object.keys(FILTERS) as FilterKey[]).map((k) => (
-          <button
-            key={k}
-            onClick={() => toggle(k)}
-            aria-pressed={active.has(k)}
-            className={`rounded border px-3 py-1.5 text-sm ${
-              active.has(k)
-                ? "border-perp bg-perp text-night font-medium"
-                : "border-line text-dim hover:text-ink"
-            }`}
-          >
+          <label key={k} className="flex cursor-pointer items-center gap-2 py-2 text-sm">
+            <input
+              type="checkbox"
+              checked={active.has(k)}
+              onChange={() => toggle(k)}
+              className="size-4 accent-ink"
+            />
             {FILTERS[k].label}
-          </button>
+          </label>
         ))}
         <span className="text-sm tabular-nums text-dim sm:ml-auto">
-          {shown.length.toLocaleString()}개 표시 (전체 {rows.length.toLocaleString()}개)
+          {rows.length.toLocaleString()}개 중 {shown.length.toLocaleString()}개
         </span>
       </div>
 
-      <div className="max-h-[75vh] overflow-auto rounded border border-line">
+      <div className="max-h-[80vh] overflow-auto border-y border-line">
         <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
-          <thead className="sticky top-0 z-10 bg-panel text-dim">
+          <thead className="sticky top-0 z-10 bg-paper text-dim shadow-[0_1px_0_var(--color-line)]">
             <tr>
               {th("base", true)}
               {GLOBALS.map((g) => (
@@ -203,23 +195,23 @@ export function ListingTable({ rows }: { rows: Row[] }) {
             {shown.map((r) => {
               const x = ratio(r);
               return (
-                <tr key={r.base} className="group border-t border-line/60">
-                  <td className="sticky left-0 bg-night px-3 py-1.5 font-semibold group-hover:bg-panel">
-                    {r.base}
+                <tr key={r.base} className="group border-t border-line">
+                  <td className="sticky left-0 bg-paper px-3 py-1.5 font-semibold group-hover:bg-wash">
+                    <CoinName base={r.base} />
                   </td>
                   {GLOBALS.map((g) => (
-                    <td key={g.key} className="px-2 py-1.5 text-center group-hover:bg-panel">
+                    <td key={g.key} className="px-2 py-1.5 text-center group-hover:bg-wash">
                       <Capsule spot={r[g.key].spot} perp={r[g.key].perp} />
                     </td>
                   ))}
-                  <td className="border-l border-line px-2 py-1.5 text-center group-hover:bg-panel">
+                  <td className="border-l border-line px-2 py-1.5 text-center group-hover:bg-wash">
                     <KrChip quotes={r.upbit} />
                   </td>
-                  <td className="px-2 py-1.5 text-center group-hover:bg-panel">
+                  <td className="px-2 py-1.5 text-center group-hover:bg-wash">
                     <KrChip quotes={r.bithumb} />
                   </td>
-                  <td className="px-3 py-1.5 text-right group-hover:bg-panel">{usd(r.oi)}</td>
-                  <td className="px-3 py-1.5 text-right whitespace-nowrap group-hover:bg-panel">
+                  <td className="px-3 py-1.5 text-right group-hover:bg-wash">{usd(r.oi)}</td>
+                  <td className="px-3 py-1.5 text-right whitespace-nowrap group-hover:bg-wash">
                     {r.oiTop ? (
                       <>
                         <span className="mr-1.5 text-xs text-dim">{LABEL[r.oiTop.exchange]}</span>
@@ -229,9 +221,9 @@ export function ListingTable({ rows }: { rows: Row[] }) {
                       <span className="text-line">–</span>
                     )}
                   </td>
-                  <td className="px-3 py-1.5 text-right group-hover:bg-panel">{usd(r.perpVol)}</td>
-                  <td className="px-3 py-1.5 text-right group-hover:bg-panel">{usd(r.spotVol)}</td>
-                  <td className="px-3 py-1.5 text-right whitespace-nowrap group-hover:bg-panel">
+                  <td className="px-3 py-1.5 text-right group-hover:bg-wash">{usd(r.perpVol)}</td>
+                  <td className="px-3 py-1.5 text-right group-hover:bg-wash">{usd(r.spotVol)}</td>
+                  <td className="px-3 py-1.5 text-right whitespace-nowrap group-hover:bg-wash">
                     {x === null ? (
                       <span className="text-line">–</span>
                     ) : x === Infinity ? (
@@ -240,7 +232,7 @@ export function ListingTable({ rows }: { rows: Row[] }) {
                       x >= 1000 ? "1,000배 이상" : `${x >= 100 ? Math.round(x) : x.toFixed(1)}배`
                     )}
                   </td>
-                  <td className="px-3 py-1.5 text-right group-hover:bg-panel">
+                  <td className="px-3 py-1.5 text-right group-hover:bg-wash">
                     <Funding funding={r.funding} />
                   </td>
                 </tr>

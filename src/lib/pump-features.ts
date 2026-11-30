@@ -23,7 +23,60 @@ export type Features = {
   mcap: number | null;
   spot: "none" | "other" | "binance";
   kr: boolean;
+  spotVenue: "none" | "binance" | "spread" | "single";
+  spotToPerp: number | null;
+  /** 현물 거래대금 1위 거래소와 그 비중 (표시용) */
+  spotTop: { exchange: string; share: number } | null;
+  pumpHist: "none" | "high" | "fresh" | "mid" | "old";
 };
+
+const DAY = 86_400_000;
+
+/** 현물 거래대금을 보는 거래소 */
+export const SPOT_EXCHANGES = ["binance", "bybit", "okx", "bitget", "gate", "mexc", "kucoin"] as const;
+export const SPOT_NAME: Record<string, string> = {
+  binance: "바이낸스",
+  bybit: "바이비트",
+  okx: "OKX",
+  bitget: "비트겟",
+  gate: "게이트",
+  mexc: "MEXC",
+  kucoin: "쿠코인",
+};
+
+/**
+ * 거래소별 하루 현물 거래대금(USDT) → 집중도 지표.
+ * perpVol = 같은 날 바이낸스 선물 거래대금.
+ */
+export function spotFeatures(
+  vols: Record<string, number>,
+  perpVol: number,
+): Pick<Features, "spotVenue" | "spotToPerp" | "spotTop"> {
+  const sorted = Object.entries(vols).sort((a, b) => b[1] - a[1]);
+  const total = sorted.reduce((a, [, v]) => a + v, 0);
+  // 하루 $10k 미만이면 사실상 현물이 없는 것으로 본다
+  if (total < 10_000) return { spotVenue: "none", spotToPerp: null, spotTop: null };
+  const [exchange, v] = sorted[0];
+  const share = v / total;
+  return {
+    spotVenue: share < 0.5 ? "spread" : exchange === "binance" ? "binance" : "single",
+    spotToPerp: perpVol > 0 ? total / perpVol : null,
+    spotTop: { exchange, share },
+  };
+}
+
+/** 과거 펌핑의 고점 (일봉 시작 시각, 종가) */
+export type PastPump = { peakT: number; peakC: number };
+
+/** 과거 펌핑 이력과 그 뒤의 하락 상태. now = 기준 일봉의 시작 시각 */
+export function pumpHistOf(past: PastPump[], now: number, close: number): Features["pumpHist"] {
+  // 고점 후 7일이 지나 끝난 것으로 확정된 펌핑만 본다
+  const last = past.filter((e) => e.peakT + 7 * DAY < now).at(-1);
+  if (!last) return "none";
+  if (close > last.peakC * 0.5) return "high";
+  const days = (now - last.peakT) / DAY;
+  return days < 30 ? "fresh" : days < 90 ? "mid" : "old";
+}
 
 const bucket = (edges: number[], names: string[]) => (v: number | null) =>
   v === null ? null : names[edges.findIndex((e) => v < e) === -1 ? edges.length : edges.findIndex((e) => v < e)];
@@ -45,6 +98,38 @@ export const FEATURES: {
     label: "국내 원화 상장",
     help: "업비트·빗썸 원화 마켓 상장 여부 (현재 기준)",
     of: (f) => (f.kr ? "상장" : "미상장"),
+  },
+  {
+    key: "spotVenue",
+    label: "현물 거래가 몰린 곳",
+    help: "해외 7개 거래소의 당일 현물 거래대금 중 1위 거래소의 비중이 50% 이상인지",
+    of: (f) =>
+      ({
+        single: "바이낸스 외 한 곳에 집중",
+        spread: "여러 곳에 분산",
+        binance: "바이낸스에 집중",
+        none: "현물 거래 없음",
+      })[f.spotVenue],
+  },
+  {
+    key: "spotToPerp",
+    label: "현물 ÷ 선물 거래대금",
+    help: "해외 7개 거래소 현물 거래대금 합 ÷ 바이낸스 선물 거래대금 (당일)",
+    of: (f) =>
+      bucket([0.05, 0.2, 1], ["5% 미만", "5~20%", "20~100%", "선물보다 많음"])(f.spotToPerp),
+  },
+  {
+    key: "pumpHist",
+    label: "과거 펌핑 후 상태",
+    help: "직전 펌핑의 고점 종가 대비 -50% 이상 빠졌는지, 고점 후 며칠 지났는지",
+    of: (f) =>
+      ({
+        fresh: "덤핑 후 30일 미만",
+        mid: "덤핑 후 30~90일",
+        high: "펌핑 후 아직 -50% 안 빠짐",
+        old: "덤핑 후 90일 넘음",
+        none: "펌핑 이력 없음",
+      })[f.pumpHist],
   },
   {
     key: "age",
@@ -119,7 +204,9 @@ export const FEATURES: {
 
 /** 점수에 쓰는 지표. 전 기간 표본이 있고 분석에서 구분력이 확인된 것만 */
 export const SCORE_KEYS: (keyof Features)[] = [
-  "spot",
+  "spotVenue",
+  "spotToPerp",
+  "pumpHist",
   "kr",
   "age",
   "range14",

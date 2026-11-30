@@ -4,11 +4,16 @@ import type { Metrics } from "./metrics";
 import {
   partsOf,
   priceFeatures,
+  pumpHistOf,
+  spotFeatures,
   tierOf,
   type Bar,
   type Features,
+  type PastPump,
   type ScoreModel,
 } from "./pump-features";
+import { GLOBALS } from "./rows";
+import { fetchSpotVolumes } from "./spot-volumes";
 
 const FAPI = "https://fapi.binance.com";
 const DAY = 86_400_000;
@@ -25,6 +30,8 @@ export type WatchCoin = {
   ret7: number | null;
   mcap: number | null;
   oiToMcap: number | null;
+  spotTop: Features["spotTop"];
+  spotToPerp: number | null;
 };
 
 export type Watchlist = {
@@ -33,6 +40,8 @@ export type Watchlist = {
   error: string | null;
   /** 일봉을 못 받아 빠진 코인 수 */
   skipped: number;
+  /** 현물 거래대금을 못 가져온 거래소 */
+  spotErrors: string[];
   fetchedAt: string;
 };
 
@@ -50,10 +59,12 @@ async function getJson(url: string) {
 export async function fetchWatchlist(listings: Listings, metrics: Metrics): Promise<Watchlist> {
   const fetchedAt = new Date().toISOString();
   try {
-    const [info, tickers] = await Promise.all([
+    const [info, tickers, spotVolumes] = await Promise.all([
       getJson(`${FAPI}/fapi/v1/exchangeInfo`),
       getJson(`${FAPI}/fapi/v1/ticker/24hr`),
+      fetchSpotVolumes(),
     ]);
+    const pastPumps = model.pastPumps as Record<string, PastPump[]>;
     const universe = (
       info.symbols as {
         symbol: string;
@@ -113,6 +124,14 @@ export async function fetchWatchlist(listings: Listings, metrics: Metrics): Prom
           const coin = coinOf.get(base);
           const mcap = supply[u.symbol] ? supply[u.symbol] * price : null;
           const oi = metrics.byBase[base]?.binance?.oi ?? 0;
+          // 거래소별 현물 24시간 거래대금. 선물과 가격이 안 맞으면 이름만 같은 다른 코인이라 뺀다
+          const spotVols: Record<string, number> = {};
+          for (const { key } of GLOBALS) spotVols[key] = metrics.byBase[base]?.[key]?.spotVol ?? 0;
+          for (const [ex, s] of Object.entries(spotVolumes.byBase[base] ?? {})) {
+            const r = s.price / price;
+            if ([1, 1e-3, 1e-6].some((k) => r / k > 0.8 && r / k < 1.25)) spotVols[ex] = s.vol;
+          }
+          const venue = spotFeatures(spotVols, bars[t].qv);
           const f: Features = {
             ...priceFeatures(bars, t, high),
             age: Math.floor((Date.now() - u.onboardDate) / DAY),
@@ -124,6 +143,8 @@ export async function fetchWatchlist(listings: Listings, metrics: Metrics): Prom
             kr: !!coin && (coin.upbit.includes("KRW") || coin.bithumb.includes("KRW")),
             mcap,
             oiToMcap: mcap && oi ? oi / mcap : null,
+            ...venue,
+            pumpHist: pumpHistOf(pastPumps[u.symbol] ?? [], bars[t].t, price),
             // 아래는 점수에 쓰지 않는 지표
             funding3d: null,
             fundingHours: null,
@@ -140,17 +161,20 @@ export async function fetchWatchlist(listings: Listings, metrics: Metrics): Prom
             ret7: f.ret7,
             mcap,
             oiToMcap: f.oiToMcap,
+            spotTop: venue.spotTop,
+            spotToPerp: venue.spotToPerp,
           });
         }
       }),
     );
     coins.sort((a, b) => b.score - a.score);
-    return { coins, error: null, skipped, fetchedAt };
+    return { coins, error: null, skipped, spotErrors: spotVolumes.errors, fetchedAt };
   } catch (e) {
     return {
       coins: [],
       error: e instanceof Error ? e.message : String(e),
       skipped: 0,
+      spotErrors: [],
       fetchedAt,
     };
   }

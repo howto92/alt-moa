@@ -12,11 +12,12 @@
     "lint": "eslint",
     "collect": "tsx scripts/collect.ts",
     "collect:watch": "tsx scripts/collect.ts --watch",
-    "pumps:update": "tsx scripts/pumps/fetch.ts --refresh && tsx scripts/pumps/analyze.ts"
+    "pumps:update": "tsx scripts/pumps/fetch.ts --refresh && tsx scripts/pumps/fetch-spot.ts --refresh && tsx scripts/pumps/analyze.ts"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",
     "next": "16.4.6",
+    "pretendard": "^1.3.9",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

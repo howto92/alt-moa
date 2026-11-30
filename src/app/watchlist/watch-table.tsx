@@ -1,8 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { CoinName } from "../coin-name";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { SPOT_NAME } from "@/lib/pump-features";
 import type { Row } from "@/lib/rows";
-import { Funding, KrChip } from "../listing-table";
+import { Funding } from "../listing-table";
+import { SortTh, sortRows, type Sort } from "../sort-head";
 
 type Coin = {
   symbol: string;
@@ -11,32 +14,52 @@ type Coin = {
   tier: number;
   parts: { label: string; bucket: string; lift: number }[];
   mcap: number | null;
-  oiToMcap: number | null;
   ret7: number | null;
+  spotTop: { exchange: string; share: number } | null;
+  spotToPerp: number | null;
   funding: Row["funding"];
   upbit: string[];
   bithumb: string[];
 };
 
+type Tier = { name: string; rate: number | null; n: number; pumpDays: number };
+
 /** 직전 7일에 이미 이만큼 올랐으면 "이미 오른 코인"으로 본다 */
 const ALREADY_UP = 0.5;
 
-/** 칩에서 구간 이름 앞에 붙여 어떤 지표인지 알려주는 말 */
-const CHIP_PREFIX: Record<string, string> = {
-  "국내 원화 상장": "국내 ",
-  "선물 상장 후 경과": "상장 ",
-  "직전 14일 가격 범위": "14일 변동폭 ",
-  "당일 거래대금 급증": "거래대금 평소의 ",
-  "직전 7일 수익률": "7일 수익률 ",
-  "역대 고점 대비 위치": "고점 대비 ",
-};
+/** 점수에 들어가는 지표. label 은 모델이 쓰는 이름, head 는 표 머리글 */
+const FACTORS = [
+  { label: "현물 거래가 몰린 곳", head: "현물 1위", help: "해외 7개 거래소 중 현물 거래대금 1위와 그 비중 (24시간)" },
+  { label: "현물 ÷ 선물 거래대금", head: "현물÷선물", help: "해외 현물 거래대금 합 ÷ 바이낸스 선물 거래대금 (24시간)" },
+  { label: "과거 펌핑 후 상태", head: "펌핑 이력", help: "직전 펌핑 고점에서 -50% 이상 빠졌는지, 고점 후 며칠 지났는지" },
+  { label: "국내 원화 상장", head: "국내", help: "업비트·빗썸 원화 마켓" },
+  { label: "선물 상장 후 경과", head: "상장 후", help: "바이낸스 선물 상장 후 지난 기간" },
+  { label: "직전 14일 가격 범위", head: "14일 변동폭", help: "(14일 고가 − 저가) ÷ 저가" },
+  { label: "당일 거래대금 급증", head: "거래대금", help: "24시간 거래대금 ÷ 직전 14일 중앙값" },
+  { label: "직전 7일 수익률", head: "7일", help: "7일 전 종가 대비" },
+  { label: "역대 고점 대비 위치", head: "고점 대비", help: "현재가 ÷ 선물 상장 이후 최고가" },
+] as const;
+type FactorLabel = (typeof FACTORS)[number]["label"];
 
-const TIER_STYLE = [
-  "bg-perp text-night font-semibold",
-  "border border-perp text-perp",
-  "border border-line text-ink",
-  "text-dim",
-];
+type SortKey = "score" | "base" | "mcap" | "funding" | FactorLabel;
+
+/** 정렬 기준 값. 숫자가 있는 열은 그 숫자로, 구간만 있는 열은 펌핑 확률 배수로 */
+function sortValue(c: Coin, key: SortKey): number | string | null {
+  if (key === "score") return c.score;
+  if (key === "base") return c.base;
+  if (key === "mcap") return c.mcap;
+  if (key === "funding") return c.funding?.rate8h ?? null;
+  if (key === "현물 거래가 몰린 곳") return c.spotTop?.share ?? null;
+  if (key === "현물 ÷ 선물 거래대금") return c.spotToPerp;
+  if (key === "직전 7일 수익률") return c.ret7;
+  return c.parts.find((p) => p.label === key)?.lift ?? null;
+}
+
+const SHORT: Record<string, string> = {
+  "펌핑 이력 없음": "–",
+  "펌핑 후 아직 -50% 안 빠짐": "아직 안 빠짐",
+  "-80% 넘게 하락": "-80% 아래",
+};
 
 function usd(n: number | null) {
   if (n === null) return <span className="text-line">–</span>;
@@ -45,137 +68,184 @@ function usd(n: number | null) {
   return `$${v.toFixed(v >= 100 ? 0 : 1)}${unit}`;
 }
 
-function Pct({ v, signed }: { v: number | null; signed?: boolean }) {
-  if (v === null) return <span className="text-line">–</span>;
-  const tone = !signed ? "" : v > 0 ? "text-kr" : v < 0 ? "text-spot" : "";
+const percent = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
+
+/** 지표 한 칸. 펌핑 확률을 끌어올린 값일수록 진하게, 옆에 평균 대비 배수를 붙인다 */
+function Factor({ lift, help, children }: { lift: number; help: string; children: ReactNode }) {
+  const weight = lift >= 2 ? "font-semibold" : lift >= 1.3 ? "" : "text-dim";
   return (
-    <span className={tone}>
-      {signed && v > 0 ? "+" : ""}
-      {Math.round(v * 100)}%
-    </span>
+    <td
+      className={`py-2 pl-2 text-right group-hover:bg-wash ${weight}`}
+      title={`${help}\n이 구간의 펌핑 확률: 평균의 ${lift.toFixed(1)}배`}
+    >
+      {children}
+      <span className="ml-1 inline-block w-7 text-left text-xs font-medium text-perp">
+        {lift >= 1.3 ? `×${lift.toFixed(1)}` : ""}
+      </span>
+    </td>
   );
 }
 
-export function WatchTable({ coins, tiers }: { coins: Coin[]; tiers: string[] }) {
+function cell(c: Coin, label: FactorLabel, bucket: string): ReactNode {
+  if (label === "현물 거래가 몰린 곳") {
+    return c.spotTop
+      ? `${SPOT_NAME[c.spotTop.exchange]} ${Math.round(c.spotTop.share * 100)}%`
+      : "없음";
+  }
+  if (label === "현물 ÷ 선물 거래대금") {
+    if (c.spotToPerp === null) return "–";
+    return c.spotToPerp >= 10 ? "10배 이상" : `${Math.round(c.spotToPerp * 100)}%`;
+  }
+  if (label === "국내 원화 상장") {
+    const where = [
+      c.upbit.includes("KRW") && "업비트",
+      c.bithumb.includes("KRW") && "빗썸",
+    ].filter(Boolean);
+    return where.length ? where.join("·") : "미상장";
+  }
+  if (label === "직전 7일 수익률" && c.ret7 !== null) {
+    return <span className={c.ret7 > 0 ? "text-up" : c.ret7 < 0 ? "text-down" : ""}>{percent(c.ret7)}</span>;
+  }
+  const text = bucket.replace(/ \(.*\)$/, "");
+  return SHORT[text] ?? text;
+}
+
+export function WatchTable({ coins, tiers }: { coins: Coin[]; tiers: Tier[] }) {
   const [query, setQuery] = useState("");
   const [hideUp, setHideUp] = useState(true);
   const [onlyTiered, setOnlyTiered] = useState(true);
 
+  const [sort, setSort] = useState<Sort<SortKey>>({ key: "score", desc: true });
+
   const shown = useMemo(() => {
     const q = query.trim().toUpperCase();
-    return coins.filter(
-      (c) =>
-        (!q || c.base.toUpperCase().includes(q)) &&
-        (!hideUp || (c.ret7 ?? 0) < ALREADY_UP) &&
-        (!onlyTiered || c.tier < tiers.length - 1),
+    return sortRows(
+      coins.filter(
+        (c) =>
+          (!q || c.base.toUpperCase().includes(q)) &&
+          (!hideUp || (c.ret7 ?? 0) < ALREADY_UP) &&
+          (!onlyTiered || c.tier < tiers.length - 1),
+      ),
+      (c) => sortValue(c, sort.key),
+      sort.desc,
     );
-  }, [coins, query, hideUp, onlyTiered, tiers.length]);
+  }, [coins, query, hideUp, onlyTiered, tiers.length, sort]);
+  const th = { sort, onSort: setSort };
 
   const toggles: [string, boolean, (v: boolean) => void][] = [
-    ["이미 오른 코인 숨기기 (7일 +50% 이상)", hideUp, setHideUp],
+    ["7일간 50% 넘게 오른 코인 빼기", hideUp, setHideUp],
     ["닮은 코인만", onlyTiered, setOnlyTiered],
   ];
 
   return (
     <section className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="코인 검색"
           aria-label="코인 검색"
-          className="w-40 rounded border border-line bg-panel px-3 py-1.5 text-sm placeholder:text-dim"
+          className="w-40 rounded-md bg-wash px-3 py-1.5 text-sm placeholder:text-dim"
         />
         {toggles.map(([label, on, set]) => (
-          <button
-            key={label}
-            onClick={() => set(!on)}
-            aria-pressed={on}
-            className={`rounded border px-3 py-1.5 text-sm ${
-              on
-                ? "border-perp bg-perp text-night font-medium"
-                : "border-line text-dim hover:text-ink"
-            }`}
-          >
+          <label key={label} className="flex cursor-pointer items-center gap-2 py-2 text-sm">
+            <input
+              type="checkbox"
+              checked={on}
+              onChange={() => set(!on)}
+              className="size-4 accent-ink"
+            />
             {label}
-          </button>
+          </label>
         ))}
+        {sort.key !== "score" && (
+          <button
+            onClick={() => setSort({ key: "score", desc: true })}
+            className="press text-sm text-dim underline underline-offset-4 hover:text-ink"
+          >
+            점수순으로 되돌리기
+          </button>
+        )}
         <span className="text-sm tabular-nums text-dim sm:ml-auto">
-          {shown.length}개 표시 (전체 {coins.length}개)
+          {coins.length}개 중 {shown.length}개
         </span>
       </div>
 
-      <div className="max-h-[75vh] overflow-auto rounded border border-line">
+      <div className="max-h-[80vh] overflow-auto border-y border-line">
         <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
-          <thead className="sticky top-0 z-10 bg-panel text-dim">
+          <thead className="sticky top-0 z-10 bg-paper text-dim shadow-[0_1px_0_var(--color-line)]">
             <tr>
-              <th className="sticky left-0 z-20 bg-panel px-3 py-2.5 text-left font-medium">코인</th>
-              <th className="px-3 py-2.5 text-left font-medium">등급</th>
-              <th className="px-3 py-2.5 text-left font-medium">닮은 점 (평균 대비 배수)</th>
-              <th className="px-3 py-2.5 text-right font-medium">직전 7일</th>
-              <th className="px-3 py-2.5 text-right font-medium">시총</th>
-              <th className="px-3 py-2.5 text-right font-medium">OI÷시총</th>
-              <th className="px-3 py-2.5 text-right font-medium">펀딩비 (8시간)</th>
-              <th className="border-l border-line px-2 py-2.5 font-medium">업비트</th>
-              <th className="px-2 py-2.5 font-medium">빗썸</th>
+              <SortTh k="base" {...th} ascFirst align="left" className="sticky left-0 z-20 bg-paper pr-3">
+                코인
+              </SortTh>
+              {FACTORS.map((f) => (
+                <SortTh key={f.label} k={f.label} {...th} title={f.help} className="pr-7 pl-2">
+                  {f.head}
+                </SortTh>
+              ))}
+              <SortTh k="mcap" {...th} className="pl-3">
+                시총
+              </SortTh>
+              <SortTh k="funding" {...th} className="pl-3">
+                펀딩비 (8시간)
+              </SortTh>
             </tr>
           </thead>
           <tbody>
-            {shown.map((c) => (
-              <tr key={c.symbol} className="group border-t border-line/60">
-                <td className="sticky left-0 bg-night px-3 py-1.5 font-semibold group-hover:bg-panel">
-                  {c.base}
-                </td>
-                <td className="px-3 py-1.5 group-hover:bg-panel">
-                  <span className={`rounded-sm px-1.5 py-0.5 text-xs ${TIER_STYLE[c.tier]}`}>
-                    {tiers[c.tier]}
-                  </span>
-                </td>
-                <td
-                  className="px-3 py-1.5 group-hover:bg-panel"
-                  title={c.parts
-                    .map((p) => `${p.label}: ${p.bucket} (${p.lift.toFixed(1)}배)`)
-                    .join("\n")}
-                >
-                  <span className="flex max-w-xl flex-wrap gap-1.5">
-                    {c.parts
-                      .filter((p) => p.lift >= 1.3)
-                      .sort((a, b) => b.lift - a.lift)
-                      .map((p) => (
-                        <span
-                          key={p.label}
-                          className="rounded-sm border border-line px-1.5 text-xs text-dim"
-                        >
-                          {CHIP_PREFIX[p.label] ?? ""}
-                          {p.bucket.replace(/ \(.*\)$/, "")}
-                          <span className="ml-1 text-perp">{p.lift.toFixed(1)}배</span>
+            {tiers.map((tier, i) => {
+              const rows = shown.filter((c) => c.tier === i);
+              if (rows.length === 0) return null;
+              return (
+                <Fragment key={tier.name}>
+                  <tr>
+                    <th
+                      colSpan={FACTORS.length + 3}
+                      scope="colgroup"
+                      className="bg-wash py-2 text-left font-normal"
+                    >
+                      <span className="sticky left-0 inline-flex items-baseline gap-3 px-3">
+                        <span className="font-semibold">{tier.name}</span>
+                        <span className="text-dim">
+                          과거에 이 등급이던 날의{" "}
+                          <strong className="font-semibold text-ink">
+                            {tier.rate === null ? "–" : `${(tier.rate * 100).toFixed(1)}%`}
+                          </strong>
+                          가 7일 안에 2배 ({tier.n.toLocaleString()}일 중 {tier.pumpDays}일)
                         </span>
-                      ))}
-                  </span>
-                </td>
-                <td className="px-3 py-1.5 text-right group-hover:bg-panel">
-                  <Pct v={c.ret7} signed />
-                </td>
-                <td className="px-3 py-1.5 text-right group-hover:bg-panel">{usd(c.mcap)}</td>
-                <td className="px-3 py-1.5 text-right group-hover:bg-panel">
-                  <Pct v={c.oiToMcap} />
-                </td>
-                <td className="px-3 py-1.5 text-right group-hover:bg-panel">
-                  <Funding funding={c.funding} />
-                </td>
-                <td className="border-l border-line px-2 py-1.5 text-center group-hover:bg-panel">
-                  <KrChip quotes={c.upbit} />
-                </td>
-                <td className="px-2 py-1.5 text-center group-hover:bg-panel">
-                  <KrChip quotes={c.bithumb} />
-                </td>
-              </tr>
-            ))}
+                        <span className="text-dim">{rows.length}개</span>
+                      </span>
+                    </th>
+                  </tr>
+                  {rows.map((c) => {
+                    const part = new Map(c.parts.map((p) => [p.label, p]));
+                    return (
+                      <tr key={c.symbol} className="group border-t border-line">
+                        <td className="sticky left-0 bg-paper py-2 pr-3 font-semibold group-hover:bg-wash">
+                          <CoinName base={c.base} />
+                        </td>
+                        {FACTORS.map((f) => {
+                          const p = part.get(f.label);
+                          return (
+                            <Factor key={f.label} lift={p?.lift ?? 1} help={f.help}>
+                              {p ? cell(c, f.label, p.bucket) : "–"}
+                            </Factor>
+                          );
+                        })}
+                        <td className="py-2 pl-3 text-right group-hover:bg-wash">{usd(c.mcap)}</td>
+                        <td className="py-2 pl-3 text-right group-hover:bg-wash">
+                          <Funding funding={c.funding} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
         {shown.length === 0 && (
           <p className="px-3 py-8 text-center text-sm text-dim">
-            조건에 맞는 코인이 없습니다. 위 버튼을 꺼서 범위를 넓혀 보세요.
+            조건에 맞는 코인이 없습니다. 위 체크를 풀어 범위를 넓혀 보세요.
           </p>
         )}
       </div>

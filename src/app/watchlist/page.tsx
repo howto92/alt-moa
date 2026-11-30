@@ -1,5 +1,6 @@
 import model from "@/data/model.json";
 import { getListings, getMetrics, getWatchlist } from "@/lib/cached";
+import { SPOT_NAME } from "@/lib/pump-features";
 import { toRow } from "@/lib/rows";
 import { WatchTable } from "./watch-table";
 
@@ -33,25 +34,36 @@ export default async function WatchlistPage() {
   });
 
   return (
-    <main className="mx-auto flex w-full min-w-0 max-w-[1280px] flex-col gap-8 px-4 py-8 sm:px-6">
-      <header className="flex flex-col gap-3">
+    <main className="mx-auto flex w-full min-w-0 max-w-[1360px] flex-col gap-8 px-4 py-10 sm:px-6">
+      <header className="flex flex-col gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            지금, 과거 펌핑 직전과 닮은 코인
-          </h1>
+          <h1 className="text-3xl font-semibold tracking-tight">지금, 펌핑 직전과 닮은 코인</h1>
           <p className="text-sm text-dim">{time(watch.fetchedAt)} 기준, 5분마다 갱신</p>
         </div>
-        <p className="max-w-[70ch] text-sm leading-relaxed text-dim">
-          바이낸스 코인 선물 {coins.length}개를 현재가로 채점했습니다. 점수는 {model.split} 이전
-          데이터로 만들었고, 아래 확률은 그 이후 기간에 같은 등급이었던 날들이 실제로{" "}
-          {model.definition.windowDays}일 안에 {model.definition.target}배가 된 비율입니다. 같은 기간
-          전체 평균은 {pct(model.testRate, 2)}입니다.
-        </p>
+        <div className="grid max-w-5xl gap-x-10 gap-y-3 text-[15px] leading-relaxed md:grid-cols-2">
+          <p>
+            바이낸스 코인 선물 {coins.length}개를 과거 펌핑 직전의 공통점으로 채점했습니다. 값 옆의{" "}
+            <span className="text-xs font-medium text-perp">×3.4</span> 는 그 조건이던 날의 펌핑 확률이
+            평균의 몇 배였는지입니다. 등급별 확률은 점수를 만든 뒤({model.split} 이후)의 실제
+            결과이고, 같은 기간 전체 평균은 {pct(model.testRate, 2)}입니다.
+          </p>
+          <p className="text-dim">
+            가장 높은 등급도 열에 아홉은 펌핑이 오지 않았고, 온 경우에도 고점 30일 뒤 중앙값은
+            -47%였습니다. 매수 신호가 아니라 살펴볼 후보를 좁히는 목록입니다. 장중에는 마감 전인
+            오늘 봉으로 계산하므로 등급이 바뀔 수 있습니다.
+          </p>
+        </div>
       </header>
 
       {watch.error !== null && (
-        <p className="rounded border border-kr/50 bg-kr/10 px-3 py-2 text-sm">
+        <p className="border-l-2 border-up bg-up/5 px-3 py-2 text-sm">
           바이낸스에서 가격을 가져오지 못했습니다 ({watch.error}). 몇 분 뒤 새로고침해 주세요.
+        </p>
+      )}
+      {watch.spotErrors.length > 0 && (
+        <p className="text-sm text-dim">
+          {watch.spotErrors.map((ex) => SPOT_NAME[ex]).join(", ")} 현물 거래대금을 가져오지 못해,
+          이번 갱신에서는 현물 집중도가 실제보다 높게 나올 수 있습니다.
         </p>
       )}
       {watch.skipped > 0 && (
@@ -60,30 +72,7 @@ export default async function WatchlistPage() {
         </p>
       )}
 
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded border border-line bg-line lg:grid-cols-4">
-        {model.tiers.map((t, i) => (
-          <div key={t.name} className="flex flex-col gap-1 bg-night px-4 py-3">
-            <dt className={`text-sm ${i === 0 ? "font-semibold text-perp" : "text-dim"}`}>
-              {t.name}
-              <span className="ml-2 font-normal text-dim">{t.share}</span>
-            </dt>
-            <dd className="text-2xl font-semibold tabular-nums">{pct(t.test.rate)}</dd>
-            <dd className="text-xs text-dim tabular-nums">
-              {t.test.n.toLocaleString()}일 중 {t.test.pumpDays}일, 현재{" "}
-              {coins.filter((c) => c.tier === i).length}개
-            </dd>
-          </div>
-        ))}
-      </dl>
-
-      <p className="max-w-[70ch] rounded border border-line px-4 py-3 text-sm leading-relaxed text-dim">
-        가장 높은 등급도 열에 아홉은 펌핑이 오지 않았습니다. 펌핑이 온 경우에도 고점 30일 뒤
-        중앙값은 -47%였습니다. 이 목록은 매수 신호가 아니라 살펴볼 후보를 좁히는 용도입니다.
-        확률은 일봉 마감 시점 기준으로 검증한 값이고, 장중 점수는 아직 마감되지 않은 오늘 봉으로
-        계산하므로 마감 전까지 등급이 바뀔 수 있습니다.
-      </p>
-
-      <WatchTable coins={coins} tiers={model.tiers.map((t) => t.name)} />
+      <WatchTable coins={coins} tiers={model.tiers.map((t) => ({ name: t.name, ...t.test }))} />
     </main>
   );
 }

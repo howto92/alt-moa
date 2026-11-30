@@ -15,11 +15,16 @@ import { fetchListings, normalizeBase } from "../../src/lib/listings";
 import {
   FEATURES,
   SCORE_KEYS,
+  SPOT_EXCHANGES,
+  median,
   priceFeatures,
+  pumpHistOf,
   scoreOf,
+  spotFeatures,
   tierOf,
   type Bar,
   type Features,
+  type PastPump,
   type ScoreModel,
 } from "../../src/lib/pump-features";
 
@@ -50,6 +55,8 @@ async function main() {
   /** 심볼별 역대 고가와 유통량. 사이트의 실시간 채점이 참고한다 */
   const ath: Record<string, number> = {};
   const supply: Record<string, number> = {};
+  /** 심볼별 최근 펌핑 고점 2건 */
+  const pastPumps: Record<string, PastPump[]> = {};
   const samples: Sample[] = [];
   const events: object[] = [];
   let firstDay = Infinity;
@@ -97,6 +104,23 @@ async function main() {
       return { t: x.fundingTime, rate: Number(x.fundingRate), hours };
     });
 
+    // 거래소별 현물 일봉. 선물과 가격이 안 맞으면 이름만 같은 다른 코인이라 버린다
+    const perpClose = new Map(bars.map((b) => [b.t, b.c]));
+    const spotVol: Record<string, Map<number, number>> = {};
+    for (const ex of SPOT_EXCHANGES) {
+      const rows = read<[number, number, number][]>(`${DIR}/spot/${ex}/${normalizeBase(u.base)}.json`);
+      if (!rows) continue;
+      const ratios = rows
+        .filter((r) => perpClose.has(r[0]) && r[1] > 0)
+        .map((r) => r[1] / perpClose.get(r[0])!);
+      if (ratios.length < 3) continue;
+      const m = median(ratios);
+      // 1000PEPE 처럼 선물 쪽이 1000배·100만배 단위인 경우 포함
+      if (![1, 1e-3, 1e-6].some((k) => m / k > 0.8 && m / k < 1.25)) continue;
+      spotVol[ex] = new Map(rows.map((r) => [r[0], r[2]]));
+    }
+    const past: PastPump[] = [];
+
     let runHigh = 0;
     const highUpTo: number[] = [];
     for (const b of bars) highUpTo.push((runHigh = Math.max(runHigh, b.h)));
@@ -133,6 +157,13 @@ async function main() {
         mcap,
         spot,
         kr,
+        ...spotFeatures(
+          Object.fromEntries(
+            Object.entries(spotVol).map(([ex, vols]) => [ex, vols.get(bars[t].t) ?? 0]),
+          ),
+          bars[t].qv,
+        ),
+        pumpHist: pumpHistOf(past, bars[t].t, close),
       };
     };
 
@@ -155,6 +186,7 @@ async function main() {
         for (let i = t + 1; i <= Math.min(t + WINDOW, n - 1); i++) if (bars[i].c > bars[p].c) p = i;
         for (let i = p + 1; i <= Math.min(p + COOLDOWN, n - 1); i++) if (bars[i].c > bars[p].c) p = i;
         cooldownUntil = p + COOLDOWN;
+        past.push({ peakT: bars[p].t, peakC: bars[p].c });
         const after = (d: number) => (p + d < n ? bars[p + d].c / bars[p].c - 1 : null);
         const from = Math.max(0, t - 30);
         const to = Math.min(n - 1, p + 14);
@@ -178,6 +210,7 @@ async function main() {
       if (t + WINDOW <= n - 1) samples.push({ f, pump, eventStart, t: bars[t].t });
     }
     ath[u.symbol] = highUpTo[n - 1];
+    if (past.length) pastPumps[u.symbol] = past.slice(-2);
     const lastSupply = Number(oiRaw[oiRaw.length - 1]?.CMCCirculatingSupply ?? 0);
     if (lastSupply > 0) supply[u.symbol] = lastSupply;
   }
@@ -297,6 +330,8 @@ async function main() {
     ath,
     /** 심볼별 유통량 (바이낸스 제공, 없는 코인도 있음) */
     supply,
+    /** 심볼별 최근 펌핑 고점 (asOf 까지) */
+    pastPumps,
   };
   writeFileSync("src/data/model.json", JSON.stringify(modelFile));
   console.log(`\n점수 모델 (${modelFile.asOf} 기준, train < ${modelFile.split} ≤ test)`);

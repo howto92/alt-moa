@@ -1,0 +1,86 @@
+import { revalidateTag } from "next/cache";
+import model from "@/data/model.json";
+import { buildPicks } from "@/lib/cached";
+import { reason } from "@/lib/pick-reason";
+
+/**
+ * 살펴볼 5개를 새로 뽑아 텔레그램으로 보낸다. 예약 실행(.github/workflows/notify.yml)이 1시간마다 부른다.
+ * 필요한 환경 변수: CRON_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+ */
+const RANK = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"];
+/** 등급 표시 (높은 등급부터) */
+const TIER_MARK = ["🔥", "⭐", "👀"];
+
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chatId) {
+    return Response.json(
+      { ok: false, error: "TELEGRAM_BOT_TOKEN 또는 TELEGRAM_CHAT_ID 가 없습니다" },
+      { status: 500 },
+    );
+  }
+
+  const picks = await buildPicks();
+  if (picks.error !== null) {
+    return Response.json({ ok: false, error: `가격 조회 실패: ${picks.error}` }, { status: 502 });
+  }
+
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const time = new Date(picks.pickedAt).toLocaleTimeString("ko-KR", {
+    timeZone: "Asia/Seoul",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const lines = picks.coins.map((c, i) => {
+    const ret7 =
+      c.ret7 === null
+        ? "–"
+        : `${c.ret7 >= 0 ? "📈 +" : "📉 "}${Math.round(c.ret7 * 100)}%`;
+    const why = c.parts
+      .filter((p) => p.lift >= 2)
+      .sort((a, b) => b.lift - a.lift)
+      .slice(0, 3)
+      .map((p) => `   ▫️ ${esc(reason(c, p.label, p.bucket))} (×${p.lift.toFixed(1)})`);
+    return [
+      `${RANK[i]} <b>${esc(c.base)}</b>  ${TIER_MARK[c.tier] ?? ""} ${model.tiers[c.tier].name}`,
+      `   7일 ${ret7}`,
+      ...why,
+    ].join("\n");
+  });
+  const text = [
+    `🔎 <b>지금 살펴볼 5개</b>  🕓 ${time}`,
+    "",
+    lines.length ? lines.join("\n\n") : "😴 지금은 조건에 맞는 코인이 없습니다.",
+    "",
+    `👉 ${new URL(request.url).origin}/picks`,
+  ].join("\n");
+
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      parse_mode: "HTML",
+      link_preview_options: { is_disabled: true },
+    }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) {
+    // 텔레그램이 준 사유만 돌려준다 (주소에 토큰이 들어 있어 주소는 남기지 않는다)
+    const body = (await res.json().catch(() => null)) as { description?: string } | null;
+    return Response.json(
+      { ok: false, error: `텔레그램 전송 실패 (${res.status}): ${body?.description ?? ""}` },
+      { status: 502 },
+    );
+  }
+
+  // 사이트의 "살펴볼 5개"도 다음에 열릴 때 새로 뽑게 한다
+  revalidateTag("picks", { expire: 0 });
+  return Response.json({ ok: true, sent: picks.coins.map((c) => c.base) });
+}

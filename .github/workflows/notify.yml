@@ -1,0 +1,24 @@
+# 1시간마다 사이트의 /api/notify 를 불러 텔레그램 알림을 보낸다.
+# 저장소 Settings → Secrets and variables → Actions 에 두 값이 있어야 한다.
+#   SITE_URL     사이트 주소 (예: https://alt-moa.vercel.app, 끝에 / 없이)
+#   CRON_SECRET  Vercel 환경 변수 CRON_SECRET 과 같은 값
+name: 텔레그램 알림
+
+on:
+  schedule:
+    # 매시 정각 (몇 분씩 늦게 돌 수 있다)
+    - cron: "0 * * * *"
+  workflow_dispatch: # Actions 탭에서 직접 실행
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 알림 보내기
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body -sS --max-time 120 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_URL/api/notify"

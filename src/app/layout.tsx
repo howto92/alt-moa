@@ -1,12 +1,25 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans_KR } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { Nav } from "./nav";
 
-const plexKr = IBM_Plex_Sans_KR({
-  variable: "--font-plex-kr",
-  weight: ["400", "500", "600"],
-  subsets: ["latin"],
+// 한글 2,350자 + 영문·숫자만 담은 파일. 쓰는 굵기 세 가지만 싣는다
+const pretendard = localFont({
+  variable: "--font-pretendard",
+  src: [
+    {
+      path: "../../node_modules/pretendard/dist/web/static/woff2-subset/Pretendard-Regular.subset.woff2",
+      weight: "400",
+    },
+    {
+      path: "../../node_modules/pretendard/dist/web/static/woff2-subset/Pretendard-Medium.subset.woff2",
+      weight: "500",
+    },
+    {
+      path: "../../node_modules/pretendard/dist/web/static/woff2-subset/Pretendard-SemiBold.subset.woff2",
+      weight: "600",
+    },
+  ],
 });
 
 export const metadata: Metadata = {
@@ -16,7 +29,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko" className={`${plexKr.variable} h-full antialiased`}>
+    <html lang="ko" className={`${pretendard.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <Nav />
         {children}
