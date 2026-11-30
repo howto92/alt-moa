@@ -1,26 +1,26 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --font-sans: var(--font-plex-kr), "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  /* 밤 장(場) 팔레트 */
+  --color-night: #0f1a2b; /* 바탕 */
+  --color-panel: #16243a; /* 면 */
+  --color-line: #26374f; /* 선 */
+  --color-ink: #e4eaf3; /* 글자 */
+  --color-dim: #8494ad; /* 보조 글자 */
+  --color-spot: #7cc4ff; /* 현물 · 펀딩 음수 */
+  --color-perp: #ffb341; /* 선물 */
+  --color-kr: #ff6b81; /* 국내 상장 · 펀딩 양수 */
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-night);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-spot);
+  outline-offset: 2px;
 }
