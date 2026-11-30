@@ -12,7 +12,6 @@ type Coin = {
   parts: { label: string; bucket: string; lift: number }[];
   mcap: number | null;
   oiToMcap: number | null;
-  oiChg7: number | null;
   ret7: number | null;
   funding: Row["funding"];
   upbit: string[];
@@ -116,7 +115,6 @@ export function WatchTable({ coins, tiers }: { coins: Coin[]; tiers: string[] })
               <th className="px-3 py-2.5 text-right font-medium">직전 7일</th>
               <th className="px-3 py-2.5 text-right font-medium">시총</th>
               <th className="px-3 py-2.5 text-right font-medium">OI÷시총</th>
-              <th className="px-3 py-2.5 text-right font-medium">OI 7일 변화</th>
               <th className="px-3 py-2.5 text-right font-medium">펀딩비 (8시간)</th>
               <th className="border-l border-line px-2 py-2.5 font-medium">업비트</th>
               <th className="px-2 py-2.5 font-medium">빗썸</th>
@@ -161,9 +159,6 @@ export function WatchTable({ coins, tiers }: { coins: Coin[]; tiers: string[] })
                 <td className="px-3 py-1.5 text-right group-hover:bg-panel">{usd(c.mcap)}</td>
                 <td className="px-3 py-1.5 text-right group-hover:bg-panel">
                   <Pct v={c.oiToMcap} />
-                </td>
-                <td className="px-3 py-1.5 text-right group-hover:bg-panel">
-                  <Pct v={c.oiChg7} signed />
                 </td>
                 <td className="px-3 py-1.5 text-right group-hover:bg-panel">
                   <Funding funding={c.funding} />

@@ -1,0 +1,177 @@
+/**
+ * 펌핑 지표 정의와 유사도 점수 계산.
+ * 분석 스크립트(scripts/pumps/analyze.ts)와 사이트(실시간 채점)가 같이 쓴다.
+ */
+export type Bar = { t: number; h: number; l: number; c: number; qv: number };
+
+export const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+// ── 지표 정의: 값 → 구간 이름. null이면 그 표본은 해당 지표에서 제외 ──
+export type Features = {
+  age: number;
+  ret7: number | null;
+  range14: number | null;
+  volSpike: number | null;
+  dollarVol: number | null;
+  fromHigh: number;
+  funding3d: number | null;
+  fundingHours: number | null;
+  oiChg7: number | null;
+  oiToMcap: number | null;
+  mcap: number | null;
+  spot: "none" | "other" | "binance";
+  kr: boolean;
+};
+
+const bucket = (edges: number[], names: string[]) => (v: number | null) =>
+  v === null ? null : names[edges.findIndex((e) => v < e) === -1 ? edges.length : edges.findIndex((e) => v < e)];
+
+export const FEATURES: {
+  key: keyof Features;
+  label: string;
+  help: string;
+  of: (f: Features) => string | null;
+}[] = [
+  {
+    key: "spot",
+    label: "해외 현물 상장",
+    help: "바이낸스·바이비트·OKX 현물 상장 여부 (현재 기준)",
+    of: (f) => ({ none: "현물 없음 (선물만)", other: "바이비트·OKX 현물만", binance: "바이낸스 현물 있음" })[f.spot],
+  },
+  {
+    key: "kr",
+    label: "국내 원화 상장",
+    help: "업비트·빗썸 원화 마켓 상장 여부 (현재 기준)",
+    of: (f) => (f.kr ? "상장" : "미상장"),
+  },
+  {
+    key: "age",
+    label: "선물 상장 후 경과",
+    help: "바이낸스 선물 첫 거래일부터 지난 날 수",
+    of: (f) => bucket([30, 90, 365], ["30일 미만", "30~90일", "90일~1년", "1년 이상"])(f.age),
+  },
+  {
+    key: "mcap",
+    label: "시가총액",
+    help: "유통량 × 가격. 최근 30일 표본만",
+    of: (f) => bucket([20e6, 100e6, 500e6], ["$20M 미만", "$20M~100M", "$100M~500M", "$500M 이상"])(f.mcap),
+  },
+  {
+    key: "oiToMcap",
+    label: "OI ÷ 시총",
+    help: "바이낸스 미결제약정 ÷ 시가총액. 최근 30일 표본만",
+    of: (f) => bucket([0.05, 0.15, 0.4], ["5% 미만", "5~15%", "15~40%", "40% 이상"])(f.oiToMcap),
+  },
+  {
+    key: "oiChg7",
+    label: "OI 7일 변화",
+    help: "바이낸스 미결제약정(USD)의 7일 전 대비 변화. 최근 30일 표본만",
+    of: (f) => bucket([-0.2, 0.2, 1], ["20% 넘게 감소", "±20% 이내", "20~100% 증가", "2배 넘게 증가"])(f.oiChg7),
+  },
+  {
+    key: "funding3d",
+    label: "펀딩비 (직전 3일 평균)",
+    help: "8시간 기준으로 환산한 펀딩비의 3일 평균",
+    of: (f) =>
+      bucket([-0.001, -0.0001, 0.0002], ["-0.1% 이하 (숏 과열)", "-0.1~-0.01%", "보통 (-0.01~0.02%)", "0.02% 초과 (롱 과열)"])(
+        f.funding3d,
+      ),
+  },
+  {
+    key: "fundingHours",
+    label: "펀딩 주기",
+    help: "직전 펀딩 정산 간격",
+    of: (f) => (f.fundingHours === null ? null : f.fundingHours <= 1 ? "1시간" : f.fundingHours <= 4 ? "4시간" : "8시간"),
+  },
+  {
+    key: "ret7",
+    label: "직전 7일 수익률",
+    help: "7일 전 종가 대비",
+    of: (f) => bucket([-0.2, 0, 0.2, 0.5], ["-20% 이하", "-20~0%", "0~20%", "20~50%", "50% 이상"])(f.ret7),
+  },
+  {
+    key: "range14",
+    label: "직전 14일 가격 범위",
+    help: "(14일 고가 − 저가) ÷ 저가. 작을수록 횡보",
+    of: (f) => bucket([0.2, 0.4, 0.8], ["20% 미만 (횡보)", "20~40%", "40~80%", "80% 이상"])(f.range14),
+  },
+  {
+    key: "volSpike",
+    label: "당일 거래대금 급증",
+    help: "당일 거래대금 ÷ 직전 14일 중앙값",
+    of: (f) => bucket([0.5, 1.5, 3], ["절반 미만", "평소 수준", "1.5~3배", "3배 이상"])(f.volSpike),
+  },
+  {
+    key: "dollarVol",
+    label: "평소 거래대금",
+    help: "직전 14일 일 거래대금 중앙값 (바이낸스 선물)",
+    of: (f) => bucket([5e6, 20e6, 100e6], ["$5M 미만", "$5M~20M", "$20M~100M", "$100M 이상"])(f.dollarVol),
+  },
+  {
+    key: "fromHigh",
+    label: "역대 고점 대비 위치",
+    help: "종가 ÷ 선물 상장 이후 최고가",
+    of: (f) => bucket([0.2, 0.5, 0.8], ["-80% 넘게 하락", "-50~-80%", "-20~-50%", "고점 근처 (-20% 이내)"])(f.fromHigh),
+  },
+];
+
+/** 점수에 쓰는 지표. 전 기간 표본이 있고 분석에서 구분력이 확인된 것만 */
+export const SCORE_KEYS: (keyof Features)[] = [
+  "spot",
+  "kr",
+  "age",
+  "range14",
+  "volSpike",
+  "ret7",
+  "fromHigh",
+];
+
+/**
+ * 일봉만으로 계산되는 지표. t = 기준 봉의 위치, high = 그 시점까지의 역대 고가.
+ * 14일치 이력이 모자라면 해당 값은 null.
+ */
+export function priceFeatures(bars: Bar[], t: number, high: number) {
+  const close = bars[t].c;
+  const last14 = t >= 13 ? bars.slice(t - 13, t + 1) : null;
+  const baseVol = t >= 14 ? median(bars.slice(t - 14, t).map((b) => b.qv)) : null;
+  const lo = last14 ? Math.min(...last14.map((b) => b.l)) : 0;
+  return {
+    ret7: t >= 7 ? close / bars[t - 7].c - 1 : null,
+    range14: last14 ? (Math.max(...last14.map((b) => b.h)) - lo) / lo : null,
+    volSpike: baseVol ? bars[t].qv / baseVol : null,
+    dollarVol: baseVol,
+    fromHigh: close / high,
+  };
+}
+
+/** analyze.ts 가 만드는 src/data/model.json 의 점수 부분 */
+export type ScoreModel = {
+  /** 지표 key → 구간 이름 → log(배수) */
+  weights: Record<string, Record<string, number>>;
+  /** 등급 하한 점수 (높은 등급부터). 어디에도 못 미치면 마지막 등급 */
+  tierMins: number[];
+};
+
+const SCORE_FEATURES = FEATURES.filter((x) => SCORE_KEYS.includes(x.key));
+
+/** 지표별로 어느 구간에 들었고 평균 대비 몇 배인지 */
+export function partsOf(model: ScoreModel, f: Features) {
+  return SCORE_FEATURES.flatMap((feat) => {
+    const bucketName = feat.of(f);
+    if (bucketName === null) return [];
+    const w = model.weights[feat.key]?.[bucketName] ?? 0;
+    return [{ label: feat.label, bucket: bucketName, lift: Math.exp(w) }];
+  });
+}
+
+export function scoreOf(model: ScoreModel, f: Features) {
+  return partsOf(model, f).reduce((a, p) => a + Math.log(p.lift), 0);
+}
+
+/** 0 = 가장 닮음. tierMins.length = 해당 없음 */
+export function tierOf(model: ScoreModel, score: number) {
+  const i = model.tierMins.findIndex((min) => score >= min);
+  return i === -1 ? model.tierMins.length : i;
+}
