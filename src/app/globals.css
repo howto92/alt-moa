@@ -3,31 +3,57 @@
 @theme inline {
   --font-sans: var(--font-pretendard), -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 
-  --color-paper: #ffffff; /* 바탕 */
-  --color-wash: #f3f5f8; /* 표 머리, 마우스를 올린 행 */
-  --color-line: #e1e5ec; /* 선 */
-  --color-ink: #131924; /* 글자 */
-  --color-dim: #647084; /* 보조 글자 */
-  --color-spot: #0e8f8a; /* 현물 */
-  --color-perp: #c2620a; /* 선물 · 강조 */
-  --color-up: #d92b3a; /* 상승 · 양수 */
-  --color-down: #1d5bd8; /* 하락 · 음수 */
+  --color-paper: var(--paper);
+  --color-wash: var(--wash);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-dim: var(--dim);
+  --color-spot: var(--spot);
+  --color-perp: var(--perp);
+  --color-up: var(--up);
+  --color-down: var(--down);
 }
+
+/* 다크 테마일 때만 적용하는 클래스 (dark:…) */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
   color-scheme: light;
+  --paper: #ffffff; /* 바탕 */
+  --wash: #f3f5f8; /* 표 머리, 마우스를 올린 행 */
+  --line: #e1e5ec; /* 선 */
+  --ink: #131924; /* 글자 */
+  --dim: #647084; /* 보조 글자 */
+  --spot: #0e8f8a; /* 현물 */
+  --perp: #c2620a; /* 선물 · 강조 */
+  --up: #d92b3a; /* 상승 · 양수 */
+  --down: #1d5bd8; /* 하락 · 음수 */
+}
+
+/* 다크 테마. 메뉴의 테마 버튼이 html 에 data-theme 을 붙인다 */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #15181d;
+  --wash: #1f232a;
+  --line: #2f353f;
+  --ink: #e9ecf1;
+  --dim: #98a2b3;
+  --spot: #35bdb6;
+  --perp: #eda04f;
+  --up: #ff6470;
+  --down: #6a9dff;
 }
 
 body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+  background: var(--paper);
+  color: var(--ink);
   font-family: var(--font-sans);
   /* 한글은 단어 중간에서 줄이 바뀌지 않게 */
   word-break: keep-all;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-ink);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 

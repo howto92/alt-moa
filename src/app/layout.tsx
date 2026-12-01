@@ -29,7 +29,16 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko" className={`${pretendard.variable} h-full antialiased`}>
+    // 아래 스크립트가 html 에 data-theme 을 붙이므로 서버가 보낸 것과 달라도 경고하지 않게 한다
+    <html lang="ko" className={`${pretendard.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        {/* 화면을 그리기 전에 테마를 정한다: 고른 적이 있으면 그것, 없으면 기기 설정 */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t}catch(e){}`,
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col">
         <Nav />
         {children}

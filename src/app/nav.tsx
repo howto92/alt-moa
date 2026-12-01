@@ -9,7 +9,18 @@ const LINKS = [
   { href: "/pumps", label: "펌핑 분석" },
   { href: "/watchlist", label: "워치리스트" },
   { href: "/picks", label: "살펴볼 5개" },
+  { href: "/journal", label: "매매 기록" },
 ];
+
+/** 테마를 바꾸고 기억해 둔다. 처음 적용은 layout.tsx 의 스크립트가 한다 */
+function setTheme(theme: "light" | "dark") {
+  document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem("theme", theme);
+  } catch {
+    // 저장이 막혀 있어도 이번 화면에는 적용된다
+  }
+}
 
 export function Nav() {
   const pathname = usePathname();
@@ -56,6 +67,14 @@ export function Nav() {
             </Link>
           );
         })}
+        <span className="ml-auto flex gap-3 text-sm">
+          <button type="button" onClick={() => setTheme("light")} className="press py-3 text-ink dark:text-dim">
+            라이트
+          </button>
+          <button type="button" onClick={() => setTheme("dark")} className="press py-3 text-dim dark:text-ink">
+            다크
+          </button>
+        </span>
         <span
           ref={bar}
           aria-hidden
