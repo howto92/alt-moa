@@ -20,6 +20,9 @@ type Coin = {
   funding: Row["funding"];
   upbit: string[];
   bithumb: string[];
+  /** 바이비트 선물에 있는지 */
+  bybit: boolean;
+  bybitUrl: string | null;
 };
 
 type Tier = { name: string; rate: number | null; n: number; pumpDays: number };
@@ -114,6 +117,7 @@ export function WatchTable({ coins, tiers }: { coins: Coin[]; tiers: Tier[] }) {
   const [query, setQuery] = useState("");
   const [hideUp, setHideUp] = useState(true);
   const [onlyTiered, setOnlyTiered] = useState(true);
+  const [onlyBybit, setOnlyBybit] = useState(true);
 
   const [sort, setSort] = useState<Sort<SortKey>>({ key: "score", desc: true });
 
@@ -124,17 +128,19 @@ export function WatchTable({ coins, tiers }: { coins: Coin[]; tiers: Tier[] }) {
         (c) =>
           (!q || c.base.toUpperCase().includes(q)) &&
           (!hideUp || (c.ret7 ?? 0) < ALREADY_UP) &&
-          (!onlyTiered || c.tier < tiers.length - 1),
+          (!onlyTiered || c.tier < tiers.length - 1) &&
+          (!onlyBybit || c.bybit),
       ),
       (c) => sortValue(c, sort.key),
       sort.desc,
     );
-  }, [coins, query, hideUp, onlyTiered, tiers.length, sort]);
+  }, [coins, query, hideUp, onlyTiered, onlyBybit, tiers.length, sort]);
   const th = { sort, onSort: setSort };
 
   const toggles: [string, boolean, (v: boolean) => void][] = [
     ["7일간 50% 넘게 오른 코인 빼기", hideUp, setHideUp],
     ["닮은 코인만", onlyTiered, setOnlyTiered],
+    ["바이비트 선물에 있는 코인만", onlyBybit, setOnlyBybit],
   ];
 
   return (
@@ -221,7 +227,7 @@ export function WatchTable({ coins, tiers }: { coins: Coin[]; tiers: Tier[] }) {
                     return (
                       <tr key={c.symbol} className="group border-t border-line">
                         <td className="sticky left-0 bg-paper py-2 pr-3 font-semibold group-hover:bg-wash">
-                          <CoinName base={c.base} />
+                          <CoinName base={c.base} href={c.bybitUrl} />
                         </td>
                         {FACTORS.map((f) => {
                           const p = part.get(f.label);

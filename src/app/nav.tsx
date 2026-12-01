@@ -50,7 +50,16 @@ export function Nav() {
   return (
     <nav className="border-b border-line">
       <div className="relative mx-auto flex w-full max-w-[1360px] items-center gap-6 px-4 sm:px-6">
-        <span className="py-3 font-semibold">alt-moa</span>
+        <Link href="/" className="flex items-center gap-2 py-3 font-semibold tracking-tight">
+          {/* 로고: 여러 알트 가운데 눈에 띄는 하나 */}
+          <svg viewBox="0 0 24 24" aria-hidden className="size-5">
+            <circle cx="6" cy="6.5" r="3" fill="currentColor" opacity="0.3" />
+            <circle cx="6" cy="18" r="3" fill="currentColor" opacity="0.3" />
+            <circle cx="17.5" cy="18" r="3" fill="currentColor" opacity="0.3" />
+            <circle cx="17" cy="7" r="5.5" className="fill-perp" />
+          </svg>
+          alt-moa
+        </Link>
         {LINKS.map((l) => {
           const on = pathname === l.href;
           return (

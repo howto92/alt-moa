@@ -61,7 +61,7 @@ export default async function PicksPage() {
                 <span className="w-5 text-2xl font-semibold tabular-nums text-dim">{i + 1}</span>
                 <div className="flex flex-col gap-1">
                   <span className="text-2xl font-semibold">
-                    <CoinName base={c.base} />
+                    <CoinName base={c.base} href={c.bybitUrl} />
                   </span>
                   <span className="text-sm text-dim">
                     {tier.name}, 이 등급의 {((tier.test.rate ?? 0) * 100).toFixed(1)}%가 7일 안에 2배

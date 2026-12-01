@@ -1,6 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import model from "../data/model.json";
-import { fetchListings } from "./listings";
+import { bybitUrl, fetchListings } from "./listings";
 import { fetchMetrics } from "./metrics";
 import { toRow } from "./rows";
 import { fetchWatchlist } from "./watchlist";
@@ -15,14 +15,16 @@ export async function getListings() {
 /** 화면용: 지표는 5분마다 갱신 */
 export async function getMetrics() {
   "use cache";
+  cacheTag("watchlist");
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const { tradfi } = await getListings();
   return fetchMetrics(tradfi);
 }
 
-/** 화면용: 유사도 점수는 5분마다 갱신 */
+/** 화면용: 유사도 점수는 5분마다 갱신. 워치리스트의 "지금 갱신" 버튼이 watchlist 태그를 비운다 */
 export async function getWatchlist() {
   "use cache";
+  cacheTag("watchlist");
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const [listings, metrics] = await Promise.all([getListings(), getMetrics()]);
   return fetchWatchlist(listings, metrics);
@@ -43,14 +45,18 @@ export async function buildPicks() {
   ]);
   const coinOf = new Map(listings.coins.map((c) => [c.base, c]));
   const lastTier = model.tiers.length - 1;
+  // 바이비트 선물에 있는 코인만 뽑는다. 바이비트 목록을 못 받았으면(하나도 없으면) 거르지 않는다
+  const bybitKnown = listings.coins.some((c) => c.bybit.perp);
   const coins = watch.coins
     .filter((c) => c.tier < lastTier && (c.ret7 ?? 0) < ALREADY_UP)
+    .filter((c) => !bybitKnown || coinOf.get(c.base)?.bybit.perp)
     .slice(0, 5)
     .map((c) => {
       const coin = coinOf.get(c.base);
       return {
         ...c,
         funding: coin ? toRow(coin, metrics.byBase[c.base]).funding : null,
+        bybitUrl: coin?.bybitSymbol ? bybitUrl(coin.bybitSymbol) : null,
       };
     });
   return { coins, error: watch.error, pickedAt: watch.fetchedAt };

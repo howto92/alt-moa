@@ -1,7 +1,9 @@
 import model from "@/data/model.json";
 import { getListings, getMetrics, getWatchlist } from "@/lib/cached";
+import { bybitUrl } from "@/lib/listings";
 import { SPOT_NAME } from "@/lib/pump-features";
 import { toRow } from "@/lib/rows";
+import { RefreshButton } from "./refresh-button";
 import { WatchTable } from "./watch-table";
 
 const pct = (v: number | null, digits = 1) =>
@@ -23,10 +25,16 @@ export default async function WatchlistPage() {
   const rowOf = new Map(
     listings.coins.map((c) => [c.base, toRow(c, metrics.byBase[c.base])]),
   );
+  const bybitPerp = new Set(listings.coins.filter((c) => c.bybit.perp).map((c) => c.base));
+  const bybitSymbol = new Map(listings.coins.map((c) => [c.base, c.bybitSymbol]));
   const coins = watch.coins.map((c) => {
     const row = rowOf.get(c.base);
+    const symbol = bybitSymbol.get(c.base);
     return {
       ...c,
+      bybitUrl: symbol ? bybitUrl(symbol) : null,
+      // 바이비트 목록을 못 받았으면(하나도 없으면) 전부 있는 것으로 본다
+      bybit: bybitPerp.size === 0 || bybitPerp.has(c.base),
       funding: row?.funding ?? null,
       upbit: row?.upbit ?? [],
       bithumb: row?.bithumb ?? [],
@@ -38,7 +46,10 @@ export default async function WatchlistPage() {
       <header className="flex flex-col gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <h1 className="text-3xl font-semibold tracking-tight">지금, 펌핑 직전과 닮은 코인</h1>
-          <p className="text-sm text-dim">{time(watch.fetchedAt)} 기준, 5분마다 갱신</p>
+          <p className="flex items-center gap-3 text-sm text-dim">
+            {time(watch.fetchedAt)} 기준, 5분마다 갱신
+            <RefreshButton />
+          </p>
         </div>
         <div className="grid max-w-5xl gap-x-10 gap-y-3 text-[15px] leading-relaxed md:grid-cols-2">
           <p>

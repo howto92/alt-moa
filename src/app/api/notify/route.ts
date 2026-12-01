@@ -47,7 +47,8 @@ export async function GET(request: Request) {
       .slice(0, 3)
       .map((p) => `   ▫️ ${esc(reason(c, p.label, p.bucket))} (×${p.lift.toFixed(1)})`);
     return [
-      `${RANK[i]} <b>${esc(c.base)}</b>  ${TIER_MARK[c.tier] ?? ""} ${model.tiers[c.tier].name}`,
+      // 이름을 누르면 바이비트 선물 거래 화면이 열린다
+      `${RANK[i]} <b>${c.bybitUrl ? `<a href="${c.bybitUrl}">${esc(c.base)}</a>` : esc(c.base)}</b>${TIER_MARK[c.tier] ?? ""} ${model.tiers[c.tier].name}`,
       `   7일 ${ret7}`,
       ...why,
     ].join("\n");

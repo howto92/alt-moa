@@ -10,7 +10,12 @@ export type Coin = {
   /** 상장된 마켓의 호가 통화 목록 (예: ["KRW", "BTC"]). 비어 있으면 미상장 */
   upbit: string[];
   bithumb: string[];
+  /** 바이비트 USDT 무기한 선물의 종목 이름 (예: 1000PEPEUSDT). 없으면 null */
+  bybitSymbol: string | null;
 };
+
+/** 바이비트 선물 거래 화면 주소 */
+export const bybitUrl = (symbol: string) => `https://www.bybit.com/en/trade/usdt/${symbol}`;
 
 export type Listings = {
   coins: Coin[];
@@ -36,7 +41,13 @@ async function getJson(url: string) {
   return res.json();
 }
 
-type Market = { spot: string[]; perp: string[]; tradfi: string[] };
+type Market = {
+  spot: string[];
+  perp: string[];
+  tradfi: string[];
+  /** 코인 이름 → USDT 선물 종목 이름 (바이비트만 채운다) */
+  symbols?: Record<string, string>;
+};
 
 async function binance(): Promise<Market> {
   const [spot, fut] = await Promise.all([
@@ -62,7 +73,9 @@ async function binance(): Promise<Market> {
 async function bybitCategory(category: "spot" | "linear") {
   const list: {
     status: string;
+    symbol: string;
     baseCoin: string;
+    quoteCoin: string;
     contractType?: string;
     symbolType?: string;
   }[] = [];
@@ -90,6 +103,11 @@ async function bybit(): Promise<Market> {
     spot: spot.map((s) => s.baseCoin),
     perp: perps.filter((s) => !isTradfi(s)).map((s) => s.baseCoin),
     tradfi: perps.filter(isTradfi).map((s) => s.baseCoin),
+    symbols: Object.fromEntries(
+      perps
+        .filter((s) => !isTradfi(s) && s.quoteCoin === "USDT")
+        .map((s) => [normalizeBase(s.baseCoin), s.symbol]),
+    ),
   };
 }
 
@@ -162,6 +180,7 @@ export async function fetchListings(): Promise<Listings> {
         okx: { spot: false, perp: false },
         upbit: up.get(base) ?? [],
         bithumb: bt.get(base) ?? [],
+        bybitSymbol: bb.symbols?.[base] ?? null,
       };
       coins.set(base, c);
     }
