@@ -1,36 +1,160 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# alt-moa
 
-## Getting Started
+펌핑하기 전의 알트코인을 미리 찾아보려고 만든 개인 사이트입니다. 과거에 크게 오른 코인들이 오르기 직전에 어떤 모습이었는지 통계를 내고, 지금 그 모습과 닮은 코인을 점수로 보여줍니다. 선물 매매 기록장도 들어 있습니다.
 
-First, run the development server:
+- 배포 주소: https://alt-moa.vercel.app
+- 마지막 정리: 2026-12-01
+
+점수는 매수 신호가 아닙니다. 가장 높은 등급도 열에 아홉은 펌핑이 오지 않았고, 온 경우에도 고점 30일 뒤 중앙값은 -47%였습니다. 살펴볼 후보를 좁히는 용도입니다.
+
+## 페이지
+
+| 주소 | 이름 | 내용 |
+|---|---|---|
+| `/` | 상장 매트릭스 | 코인별로 바이낸스·바이비트·OKX의 현물/선물 상장 여부, 업비트·빗썸 상장 여부, 시총, 펀딩 등을 한 표로 봅니다. |
+| `/pumps` | 펌핑 분석 | 과거 펌핑 495건과, 펌핑 직전에 어떤 조건이 얼마나 자주 나타났는지를 보여줍니다. |
+| `/watchlist` | 워치리스트 | 바이낸스 선물 코인 약 520개를 지금 값으로 채점한 목록입니다. 5분마다 갱신되고 "지금 갱신" 버튼도 있습니다. |
+| `/picks` | 살펴볼 5개 | 워치리스트에서 점수가 높고 아직 오르지 않은 코인 5개를 이유와 함께 보여줍니다. 1시간마다 다시 뽑습니다. |
+| `/journal` | 매매 기록 | 비밀번호로 잠근 선물 매매 기록장입니다. |
+
+워치리스트와 살펴볼 5개의 코인 이름을 누르면 바이비트 선물 거래 화면이 새 탭으로 열립니다. 메뉴 오른쪽에서 라이트/다크 테마를 고를 수 있습니다.
+
+## 점수는 어떻게 만드나
+
+**펌핑의 정의**: 7일 안에 종가가 2배 이상 오른 경우. 바이낸스 선물 일봉에서 2024-03-05부터 2026-11-29까지 495건을 찾았습니다.
+
+**방법**: 날마다 각 코인의 조건(아래 지표)을 구간으로 나누고, 그 구간에 있던 날의 펌핑 확률이 평균의 몇 배였는지(배수)를 구합니다. 여러 지표의 배수를 로그로 바꿔 더한 값이 점수입니다. 2026-06-01 이전 데이터로 배수를 만들고, 그 이후 데이터로 실제 결과를 확인했습니다.
+
+**점수에 쓰는 지표 9개**
+
+| 지표 | 뜻 | 확인된 것 |
+|---|---|---|
+| 현물 집중 | 해외 7개 거래소 중 한 곳이 현물 거래대금의 절반 이상을 차지하는가 | 바이낸스가 아닌 한 곳에 몰려 있으면 3.0배 (비트겟 4.8, 게이트 3.8, MEXC 3.7, 쿠코인 2.9). 바이낸스에 몰려 있으면 0.56배 |
+| 현물÷선물 | 현물 거래대금 합 ÷ 바이낸스 선물 거래대금 | 5% 미만 8.2배, 5~20% 2.6배 |
+| 과거 펌핑 흔적 | 전에 펌핑했다가 떨어진 적이 있는가 | 덤핑 후 30일 미만 3.9배, 30~90일 2.1배, 90일 넘음 0.68배 |
+| 국내 상장 | 업비트·빗썸 원화 마켓에 있는가 | 미상장이면 1.95배 |
+| 상장 후 기간, 14일 변동 폭, 거래량 급증, 7일 수익률, 고점 대비 위치 | 가격과 거래량에서 나오는 값 | `/pumps` 페이지에 구간별 배수가 있습니다 |
+
+**등급별 실제 결과** (2026-06-01 이후, 채점한 날로부터 7일 안에 펌핑이 시작된 비율)
+
+| 등급 | 펌핑 비율 |
+|---|---|
+| 매우 유사 | 8.83% |
+| 유사 | 5.48% |
+| 약간 유사 | 1.43% |
+| 해당 없음 | 0.34% |
+
+**알아둘 한계**
+
+- 게이트와 MEXC의 현물 거래대금은 부풀려져 있을 수 있습니다.
+- 현물 데이터는 지금 상장된 종목만 있어서, 상장 폐지된 코인의 과거는 빠져 있습니다.
+- 통계는 하루 마감 값으로 만들었는데 사이트는 최근 24시간 값을 씁니다. 장중에는 등급이 바뀔 수 있습니다.
+- 펀딩비는 진입 신호로 쓰지 않습니다. 펌핑 직전 3일에 펀딩이 음수였던 경우는 19%뿐이었습니다. 펀딩 -2%는 펌핑이 이미 진행 중일 때 나타납니다.
+- 점수는 바이낸스 선물 데이터로 매깁니다. 바이비트는 상장 여부와 링크에만 씁니다.
+
+## 살펴볼 5개와 텔레그램 알림
+
+워치리스트에서 등급이 있고, 최근 7일간 50% 넘게 오르지 않았고, 바이비트 선물에 상장된 코인을 점수순으로 5개 뽑습니다.
+
+알림은 GitHub Actions가 매시 정각에 사이트의 `/api/notify`를 호출해서 보냅니다 (`.github/workflows/notify.yml`). 호출할 때 `CRON_SECRET`을 확인하므로 다른 사람이 주소를 알아도 알림을 보낼 수 없습니다. Actions 탭에서 "Run workflow"로 바로 한 번 보낼 수도 있습니다.
+
+## 매매 기록
+
+청산한 뒤에 진입과 청산을 한꺼번에 적는 방식입니다.
+
+- **매매 한 건**: 코인, 방향, 진입일시·진입가, 레버리지, 증거금, 손절가, 청산일시·청산가, 청산 이유, 실현손익, 셋업 태그, 계획 준수 여부, 근거 글과 사진.
+- **손익**: 실현손익을 적으면 그 값을 쓰고, 비우면 가격·증거금·레버리지로 계산합니다. 계산값에는 수수료와 펀딩이 빠져 있습니다.
+- **사진**: 글 쓰는 칸에 붙여넣기(Ctrl+V), 끌어다 놓기, 파일 고르기. 한 장에 4MB까지.
+- **시드**: 시작 시드와 시작일을 넣으면 매매 손익을 더해 날마다의 시드와 수익률(오늘, 최근 7일, 최근 30일)을 계산합니다. 입출금을 적으면 시드에는 반영되고 수익률에서는 빠집니다. 날짜는 한국 시간, 매매는 청산한 날 기준입니다.
+- **하루 손실 한도**: 오늘 수익률이 한도를 넘기면 페이지 맨 위에 경고가 뜹니다.
+- **나눠 본 성적**: 계획대로 한 매매, 어긴 매매, 태그별로 건수·이긴 비율·평균 손익을 봅니다. 계획 체크 두 개를 모두 해야 "계획대로"로 셉니다.
+- **청산 후 7일**: 청산한 뒤 가격이 내 방향으로 얼마나 더 갔는지 보여줍니다 (바이낸스 선물에 있는 코인만).
+- **진입 크기 계산기**: 바이낸스 선물 현재가를 2초마다 읽습니다. 가진 돈을 넣으면 배율별로 열 수 있는 최대 개수가, 최대 손실·진입가·손절가를 넣으면 열어야 할 개수와 배율별 증거금이 나옵니다. 강제 청산이 손절가보다 먼저 오는 배율은 "1/배율" 어림값으로 걸러내므로, 경계에 가까운 배율은 거래소에서 청산가를 직접 확인해야 합니다.
+
+**저장 위치**: 내 구글 드라이브의 "alt-moa 매매기록" 폴더. `trades.json`(매매), `seed.json`(시드·입출금·손실 한도), 사진 파일이 들어갑니다. 이 파일들을 드라이브에서 직접 고치거나 지우면 기록이 깨집니다. 앱에는 `drive.file` 권한만 있어서 이 앱이 만든 파일만 볼 수 있습니다.
+
+**잠금**: `JOURNAL_PASSWORD` 하나로 잠급니다. 맞게 넣으면 30일간 유지됩니다.
+
+## 환경 변수
+
+로컬은 `.env.local`, 배포는 Vercel의 Environment Variables에 넣습니다. 값은 저장소에 올리지 않습니다.
+
+| 이름 | 용도 | 넣는 곳 |
+|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | 텔레그램 봇 토큰 (BotFather에서 받음) | 로컬, Vercel |
+| `TELEGRAM_CHAT_ID` | 알림을 받을 내 계정의 채팅 번호 (봇 번호가 아님) | 로컬, Vercel |
+| `CRON_SECRET` | 알림 호출을 확인하는 값 | 로컬, Vercel, GitHub Secrets |
+| `SITE_URL` | 배포 주소 (`https://alt-moa.vercel.app`) | GitHub Secrets |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | 구글 OAuth 클라이언트 (데스크톱 앱 유형) | 로컬, Vercel |
+| `GOOGLE_REFRESH_TOKEN` | 드라이브 연결 값. `node scripts/google-auth.mjs`로 받음 | 로컬, Vercel |
+| `JOURNAL_PASSWORD` | 매매 기록 비밀번호 | 로컬, Vercel |
+
+Vercel에서 환경 변수를 바꾼 뒤에는 Redeploy 해야 반영됩니다. GitHub Secrets는 Name 칸에 이름(`SITE_URL`), Secret 칸에 값을 넣습니다.
+
+구글 OAuth 동의 화면이 "테스트" 상태면 연결이 7일마다 끊깁니다. Google 인증 플랫폼 → 대상에서 "프로덕션"으로 게시해 두어야 합니다. 연결이 끊기면 `node scripts/google-auth.mjs`를 다시 실행하고 새 값을 Vercel에도 넣습니다.
+
+## 실행과 데이터 갱신
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev          # http://localhost:3000
+npm run build        # 배포 전 확인
+npm run pumps:update # 과거 데이터를 다시 받아 통계와 점수 기준을 새로 만든다
+npx tsx scripts/icons.ts  # 코인 아이콘 주소 목록 갱신
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`pumps:update`는 바이낸스 선물 일봉과 7개 거래소 현물 일봉을 `data/cache/`에 받은 뒤 `src/data/pumps.json`(펌핑 목록)과 `src/data/model.json`(지표별 배수, 등급 기준)을 다시 만듭니다. 사이트는 이 두 파일을 기준으로 채점하므로, 갱신한 뒤 커밋·push 해야 배포본에 반영됩니다. 자동으로 돌지 않습니다.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`main`에 push하면 Vercel이 자동으로 배포합니다. 서버는 서울 리전(`icn1`), Node 22입니다.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 구조
 
-## Learn More
+```
+src/app/                 페이지와 화면 조각
+  page.tsx               상장 매트릭스
+  pumps/ watchlist/ picks/ journal/
+  api/notify/            텔레그램 알림
+  api/journal/image/     사진 올리기와 보기 (잠금 확인)
+  nav.tsx                메뉴, 로고, 테마 버튼
+  coin-name.tsx          코인 아이콘 + 이름 (+ 바이비트 링크)
+  globals.css            색상 값 (라이트/다크), 글꼴
+src/lib/
+  listings.ts            거래소별 상장 목록
+  metrics.ts             시총, 펀딩 등 지표
+  pump-features.ts       지표 계산 (분석 스크립트와 사이트가 같이 씀)
+  watchlist.ts           지금 값으로 채점
+  cached.ts              캐시 주기 (상장 1시간, 지표·점수 5분, 살펴볼 5개 1시간)
+  drive.ts               구글 드라이브 읽기/쓰기
+  journal.ts trade.ts journal-auth.ts   매매 기록
+src/data/                pumps.json, model.json, icons.json
+scripts/pumps/           과거 데이터 받기와 분석
+.github/workflows/notify.yml   매시 정각 알림
+```
 
-To learn more about Next.js, take a look at the following resources:
+Next.js 16(App Router, Cache Components), React 19, Tailwind v4, 글꼴은 Pretendard입니다. 이 Next.js 버전은 이전과 달라진 점이 많으니 코드를 고치기 전에 `node_modules/next/dist/docs/`를 먼저 확인합니다 (`AGENTS.md`).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 작업 이력
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| 커밋 | 내용 |
+|---|---|
+| `8b79a7a` | 상장 매트릭스, 펌핑 분석, 워치리스트 |
+| `6d8944c` | 워치리스트 점수를 5분마다 실시간 계산 |
+| `241f2af` | 현물 집중·현물÷선물·과거 펌핑 흔적 지표 추가, 디자인 개편(밝은 바탕, Pretendard, 코인 아이콘, 표 정렬), 살펴볼 5개, 텔레그램 알림 |
+| `78a1533` | 매매 기록 페이지(구글 드라이브 저장, 시드·입출금·수익률, 손실 한도, 태그, 계산기), 다크 테마 |
+| `77d87d7` | 워치리스트 "지금 갱신" 버튼, 바이비트 선물 필터와 거래 화면 링크, 로고 |
 
-## Deploy on Vercel
+## 아직 확인하지 못한 것
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+코드 검사와 빌드는 통과했지만 화면에서 직접 눌러 확인하지 못한 항목입니다.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- 매매 기록: 매매 저장·고치기·지우기, 시드·입출금 저장, 태그 버튼, "기록 폼에 넣기", 손실 한도 경고
+- 다크 테마에서 표와 차트의 가독성
+- 워치리스트 "지금 갱신"을 눌렀을 때 시각이 바뀌는지
+- 텔레그램 메시지의 바이비트 링크가 앱에서 열리는지
+
+## 해볼 만한 것
+
+- 구조 지표(현물 집중, 현물÷선물, 과거 펌핑 흔적, 국내 상장, 상장 후 기간)만 쓰는 "아직 안 움직인 코인 전용 점수". 이 다섯 개만으로도 최상위 등급의 펌핑 비율이 7.04%였습니다.
+- 새로 목록에 들어온 코인만 알림 보내기 (이전 목록을 저장할 곳이 필요함)
+- 바이비트의 미결제약정 이력, 유통 비율을 지표로 검증
+- 브라우저 탭 아이콘을 로고와 같은 모양으로 교체
