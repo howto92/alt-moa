@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import model from "@/data/model.json";
 import { getWatchlist } from "@/lib/cached";
 import { remove } from "@/lib/drive";
-import { loadSeed, loadTrades, saveSeed, saveTrades } from "@/lib/journal";
+import { loadNote, loadSeed, loadTrades, saveNoteText, saveSeed, saveTrades } from "@/lib/journal";
 import type { Trade } from "@/lib/trade";
 import { isAuthed, signIn } from "@/lib/journal-auth";
 
@@ -22,11 +22,24 @@ export async function login(_: string | null, form: FormData): Promise<string | 
 }
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
+const LABEL: Record<string, string> = {
+  entryPrice: "진입가",
+  leverage: "레버리지",
+  margin: "증거금",
+  stop: "손절가",
+  exitPrice: "청산가",
+  amount: "금액",
+  dailyLimit: "하루 손실 한도",
+};
+/** 숫자 칸. 63,000 처럼 쉼표나 빈칸을 넣어도 받는다 */
+const plain = (form: FormData, key: string) => text(form, key).replace(/[,\s]/g, "");
 const num = (form: FormData, key: string) => {
-  const v = text(form, key);
+  const v = plain(form, key);
   if (v === "") return null;
   const n = Number(v);
-  if (!Number.isFinite(n) || n <= 0) throw new Error(`${key} 값이 올바르지 않습니다: ${v}`);
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new Error(`${LABEL[key] ?? key} 칸에는 0보다 큰 숫자만 넣어 주세요 (지금 값: ${text(form, key)})`);
+  }
   return n;
 };
 /** 입력칸의 시각은 한국 시간으로 본다 */
@@ -62,7 +75,7 @@ async function save(form: FormData) {
   if (!exitAt || !exitPrice) throw new Error("청산일시와 청산가를 넣어 주세요.");
 
   // 실현손익은 손실이면 음수라서 num 을 쓰지 않는다
-  const realizedText = text(form, "realized");
+  const realizedText = plain(form, "realized");
   const realized = realizedText === "" ? null : Number(realizedText);
   if (realized !== null && !Number.isFinite(realized)) {
     throw new Error(`실현손익 값이 올바르지 않습니다: ${realizedText}`);
@@ -117,6 +130,19 @@ export async function setSeed(_: string | null, form: FormData): Promise<string 
     const limit = num(form, "dailyLimit");
     const { seed, fileId } = await loadSeed();
     await saveSeed({ amount, date, flows: seed?.flows ?? [], dailyLimit: limit ? limit / 100 : null }, fileId);
+    refresh();
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+/** 매매 전에 읽을 메모를 저장한다. 실패하면 사유를 돌려준다 */
+export async function saveNote(text: string): Promise<string | null> {
+  try {
+    if (!(await isAuthed())) throw new Error("잠금을 먼저 풀어 주세요.");
+    const { fileId } = await loadNote();
+    await saveNoteText(text.trim(), fileId);
     refresh();
     return null;
   } catch (e) {

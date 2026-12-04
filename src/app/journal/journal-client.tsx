@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { DEFAULT_TAGS, EXIT_REASONS, type Flow, type Seed, type Trade } from "@/lib/trade";
-import { addFlow, deleteFlow, deleteTrade, login, saveTrade, setSeed } from "./actions";
+import { addFlow, deleteFlow, deleteTrade, login, saveNote, saveTrade, setSeed } from "./actions";
 
 const input = "w-full rounded-md bg-wash px-3 py-1.5 text-sm placeholder:text-dim";
 const button = "press rounded-md bg-ink px-4 py-1.5 text-sm font-medium text-paper";
@@ -22,6 +22,72 @@ export function LoginForm() {
         {pending ? "확인 중…" : "잠금 풀기"}
       </button>
     </form>
+  );
+}
+
+/** 매매 전에 읽을 메모. 페이지 맨 위에 크게 보이고, "고치기"를 눌러 바꾼다 */
+export function Note({ text }: { text: string }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(text);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  return (
+    <section className="flex flex-col gap-3 rounded-r-md border-l-4 border-perp bg-wash px-5 py-4">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-sm font-semibold text-perp">매매 전에 읽기</h2>
+        {!editing && (
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(text);
+              setEditing(true);
+            }}
+            className={`${small} bg-paper`}
+          >
+            {text ? "고치기" : "메모 적기"}
+          </button>
+        )}
+      </div>
+      {editing ? (
+        <>
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={4}
+            autoFocus
+            aria-label="매매 전에 읽을 메모"
+            placeholder={"손절가 없이는 들어가지 않는다\n하루 한도를 넘기면 그날은 끝"}
+            className="block w-full resize-y rounded-md bg-paper px-3 py-2 text-[15px] placeholder:text-dim"
+          />
+          {error && <p className="text-sm text-up">{error}</p>}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={async () => {
+                setError(null);
+                setPending(true);
+                const failed = await saveNote(draft);
+                setPending(false);
+                if (failed) return setError(failed);
+                setEditing(false);
+              }}
+              className={`${button} disabled:opacity-50`}
+            >
+              {pending ? "저장 중…" : "저장"}
+            </button>
+            <button type="button" onClick={() => setEditing(false)} className={`${small} bg-paper`}>
+              취소
+            </button>
+          </div>
+        </>
+      ) : text ? (
+        <p className="max-w-[60ch] text-xl leading-relaxed font-semibold whitespace-pre-wrap">{text}</p>
+      ) : (
+        <p className="text-sm text-dim">매매하기 전에 스스로에게 해 둘 말을 적어 두세요. 이 페이지를 열 때마다 맨 위에 보입니다.</p>
+      )}
+    </section>
   );
 }
 
@@ -303,7 +369,104 @@ function DateField({ label, name, defaultValue }: { label: string; name: string;
 
 const images = (files: FileList) => [...files].filter((f) => f.type.startsWith("image/"));
 
-/** 게시판 글쓰기처럼 글과 사진을 한 칸에 넣는다. 글을 쓰다가 사진을 붙여넣거나 끌어다 놓으면 된다 */
+/** 사진을 화면 가득 크게 본다. 아무 데나 누르거나 Esc 로 닫고, 여러 장이면 좌우 화살표로 넘긴다 */
+function Lightbox({
+  ids,
+  index,
+  onMove,
+  onClose,
+}: {
+  ids: string[];
+  index: number;
+  onMove: (index: number) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  const move = (step: number) => onMove((index + step + ids.length) % ids.length);
+  const arrow = "press absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-2xl text-white hover:bg-white/30";
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onClick={onClose}
+      onKeyDown={(e) => {
+        if (ids.length < 2) return;
+        if (e.key === "ArrowLeft") move(-1);
+        if (e.key === "ArrowRight") move(1);
+      }}
+      className="fixed inset-0 m-0 grid h-dvh max-h-none w-dvw max-w-none place-items-center bg-black/85 backdrop:bg-transparent"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`/api/journal/image/${ids[index]}`}
+        alt="근거 사진"
+        className="max-h-[calc(100dvh-2rem)] max-w-[calc(100dvw-2rem)] object-contain"
+      />
+      {ids.length > 1 && (
+        <>
+          <button
+            type="button"
+            aria-label="이전 사진"
+            onClick={(e) => {
+              e.stopPropagation();
+              move(-1);
+            }}
+            className={`${arrow} left-4`}
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            aria-label="다음 사진"
+            onClick={(e) => {
+              e.stopPropagation();
+              move(1);
+            }}
+            className={`${arrow} right-4`}
+          >
+            ›
+          </button>
+          <span className="absolute bottom-4 text-sm text-white tabular-nums">
+            {index + 1} / {ids.length}
+          </span>
+        </>
+      )}
+      <button
+        type="button"
+        aria-label="닫기"
+        className="press absolute top-4 right-4 grid size-11 place-items-center rounded-full bg-white/15 text-2xl text-white hover:bg-white/30"
+      >
+        ×
+      </button>
+    </dialog>
+  );
+}
+
+/** 적어 둔 기록의 사진들. 누르면 크게 보인다 */
+export function Photos({ ids }: { ids: string[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  if (ids.length === 0) return null;
+  return (
+    <>
+      <ul className="flex flex-wrap gap-2">
+        {ids.map((id, i) => (
+          <li key={id}>
+            <button type="button" onClick={() => setOpen(i)} className="press block cursor-zoom-in">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/journal/image/${id}`} alt="근거 사진 크게 보기" loading="lazy" className="h-24 rounded-sm" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {open !== null && <Lightbox ids={ids} index={open} onMove={setOpen} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** 글 쓰는 칸과 사진 넣는 칸. 사진은 붙여넣거나(Ctrl+V) 끌어다 놓거나 골라서 넣는다 */
 function Compose({
   label,
   textName,
@@ -319,6 +482,7 @@ function Compose({
 }) {
   const id = useId();
   const [ids, setIds] = useState(initial);
+  const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -342,41 +506,50 @@ function Compose({
   };
 
   return (
-    <div className="col-span-2 flex flex-col gap-1.5 text-sm md:col-span-4">
-      <label htmlFor={id} className="text-dim">
-        {label}
-      </label>
-      <div
-        onPaste={(e) => {
-          const files = images(e.clipboardData.files);
-          if (files.length === 0) return;
-          e.preventDefault();
-          add(files);
-        }}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          add(images(e.dataTransfer.files));
-        }}
-        className="rounded-md bg-wash"
-      >
+    <div
+      onPaste={(e) => {
+        const files = images(e.clipboardData.files);
+        if (files.length === 0) return;
+        e.preventDefault();
+        add(files);
+      }}
+      className="col-span-2 flex flex-col gap-4 text-sm md:col-span-4"
+    >
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={id} className="text-dim">
+          {label}
+        </label>
         <textarea
           id={id}
           name={textName}
           rows={5}
           defaultValue={text}
-          placeholder="글을 쓰다가 사진을 그대로 붙여넣으면(Ctrl+V) 아래에 붙습니다"
-          className="block w-full resize-y bg-transparent px-3 py-2 placeholder:text-dim"
+          className="block w-full resize-y rounded-md bg-wash px-3 py-2 placeholder:text-dim"
         />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span className="text-dim">차트 사진 {ids.length > 0 && `(${ids.length}장)`}</span>
         {ids.map((imageId) => (
           <input key={imageId} type="hidden" name={imagesName} value={imageId} />
         ))}
+        <div
+          tabIndex={0}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            add(images(e.dataTransfer.files));
+          }}
+          className="flex flex-col gap-3 rounded-md border border-dashed border-line p-3 focus-visible:border-ink"
+        >
         {ids.length > 0 && (
-          <ul className="flex flex-wrap gap-3 px-3 pb-3">
-            {ids.map((imageId) => (
+          <ul className="flex flex-wrap gap-3">
+            {ids.map((imageId, i) => (
               <li key={imageId} className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/journal/image/${imageId}`} alt="" className="h-32 rounded-sm" />
+                <button type="button" onClick={() => setOpen(i)} className="press block cursor-zoom-in">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/journal/image/${imageId}`} alt="사진 크게 보기" className="h-32 rounded-sm" />
+                </button>
                 <button
                   type="button"
                   onClick={() => setIds((prev) => prev.filter((x) => x !== imageId))}
@@ -389,8 +562,8 @@ function Compose({
             ))}
           </ul>
         )}
-        <div className="flex flex-wrap items-center gap-x-4 border-t border-line px-3 py-2 text-dim">
-          <label className={`${small} cursor-pointer bg-paper text-ink focus-within:outline-2`}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-dim">
+          <label className={`${small} cursor-pointer text-ink focus-within:outline-2`}>
             사진 고르기
             <input
               type="file"
@@ -403,11 +576,13 @@ function Compose({
               }}
             />
           </label>
-          <span>끌어다 놓아도 됩니다</span>
+          <span>붙여넣기(Ctrl+V)나 끌어다 놓기도 됩니다</span>
           {busy > 0 && <span>올리는 중…</span>}
           {error && <span className="text-up">{error}</span>}
         </div>
+        </div>
       </div>
+      {open !== null && <Lightbox ids={ids} index={open} onMove={setOpen} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -464,10 +639,12 @@ export function TradeForm({ trade, tagOptions = [] }: { trade?: Trade; tagOption
       key={round}
       ref={ref}
       id={trade ? undefined : "new-trade"}
-      action={async (form) => {
+      // action 으로 넘기면 저장에 실패했을 때도 적은 내용이 지워져서 직접 보낸다
+      onSubmit={async (e) => {
+        e.preventDefault();
         setError(null);
         setPending(true);
-        const failed = await saveTrade(form);
+        const failed = await saveTrade(new FormData(e.currentTarget));
         setPending(false);
         if (failed) return setError(failed);
         if (!trade) setRound((n) => n + 1);
@@ -559,7 +736,7 @@ export function TradeForm({ trade, tagOptions = [] }: { trade?: Trade; tagOption
         </div>
         {/* 예전에 청산 메모·사진을 따로 적은 기록은 고칠 때 여기로 합친다 */}
         <Compose
-          label="왜 들어갔고 왜 나왔는지, 차트 사진"
+          label="왜 들어갔고 왜 나왔는지"
           textName="reason"
           imagesName="entryImages"
           text={[trade?.reason, trade?.exitNote].filter(Boolean).join("\n\n")}

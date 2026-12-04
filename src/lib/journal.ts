@@ -26,6 +26,18 @@ export function saveSeed(seed: Seed, fileId: string | null) {
   return writeJson(SEED_FILE, seed, fileId);
 }
 
+/** 매매 전에 읽을 메모 */
+const NOTE_FILE = "note.json";
+
+export async function loadNote() {
+  const file = await readJson<{ text: string }>(NOTE_FILE);
+  return { note: file?.data.text ?? "", fileId: file?.id ?? null };
+}
+
+export function saveNoteText(text: string, fileId: string | null) {
+  return writeJson(NOTE_FILE, { text }, fileId);
+}
+
 export const afterExitComplete = (exitAt: string) => Date.now() > Date.parse(exitAt) + 7 * DAY;
 
 /**

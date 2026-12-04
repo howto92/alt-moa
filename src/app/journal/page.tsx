@@ -1,10 +1,10 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { afterExit, afterExitComplete, loadSeed, loadTrades } from "@/lib/journal";
+import { afterExit, afterExitComplete, loadNote, loadSeed, loadTrades } from "@/lib/journal";
 import { isAuthed } from "@/lib/journal-auth";
 import { dayKey, result, seedDays, type Seed, type Trade } from "@/lib/trade";
 import { CoinName } from "../coin-name";
-import { DeleteButton, Flows, LoginForm, SeedForm, SizeCalc, TradeForm } from "./journal-client";
+import { DeleteButton, Flows, LoginForm, Note, Photos, SeedForm, SizeCalc, TradeForm } from "./journal-client";
 
 const nowMs = () => Date.now();
 
@@ -24,22 +24,6 @@ const tone = (v: number) => (v > 0 ? "text-up" : v < 0 ? "text-down" : "");
 function held(ms: number) {
   const hours = ms / 3_600_000;
   return hours < 1 ? `${Math.round(hours * 60)}분` : hours < 48 ? `${Math.round(hours)}시간` : `${Math.round(hours / 24)}일`;
-}
-
-function Photos({ ids }: { ids: string[] }) {
-  if (ids.length === 0) return null;
-  return (
-    <ul className="flex flex-wrap gap-2">
-      {ids.map((id) => (
-        <li key={id}>
-          <a href={`/api/journal/image/${id}`} target="_blank" rel="noreferrer">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/api/journal/image/${id}`} alt="근거 사진 크게 보기" loading="lazy" className="h-24 rounded-sm" />
-          </a>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 async function TradeRow({ t, tagOptions }: { t: Trade; tagOptions: string[] }) {
@@ -145,10 +129,12 @@ async function Journal() {
 
   let trades: Trade[];
   let seed: Seed | null;
+  let note: string;
   try {
-    const [a, b] = await Promise.all([loadTrades(), loadSeed()]);
+    const [a, b, c] = await Promise.all([loadTrades(), loadSeed(), loadNote()]);
     trades = a.trades;
     seed = b.seed;
+    note = c.note;
   } catch (e) {
     return (
       <p className="border-l-2 border-up bg-up/5 px-3 py-2 text-sm">
@@ -202,6 +188,8 @@ async function Journal() {
 
   return (
     <>
+      <Note text={note} />
+
       {overLimit && (
         <p role="alert" className="border-l-2 border-up bg-up/5 px-3 py-2 font-semibold">
           오늘 {signed(over(1), 2)}로 하루 손실 한도 -{overLimit * 100}%를 넘겼습니다. 오늘은 그만하세요.
