@@ -78,8 +78,10 @@ async function TradeRow({ t, tagOptions }: { t: Trade; tagOptions: string[] }) {
             고치기
           </summary>
           <TradeForm trade={t} tagOptions={tagOptions} />
-          <DeleteButton id={t.id} label={`${t.base} ${when(t.entryAt)}`} />
         </details>
+        <div>
+          <DeleteButton id={t.id} label={`${t.base} ${when(t.entryAt)}`} />
+        </div>
       </div>
 
       <dl className="grid grid-cols-[auto_1fr] content-start gap-x-4 gap-y-1.5 text-sm tabular-nums">
