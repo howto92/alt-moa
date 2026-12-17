@@ -3,6 +3,7 @@ import model from "@/data/model.json";
 import { newAlphaListings } from "@/lib/alpha-futures";
 import { buildPicks, getListings, getMetrics } from "@/lib/cached";
 import { bybitUrl } from "@/lib/listings";
+import { checkNes } from "@/lib/nes-watch";
 import { reason } from "@/lib/pick-reason";
 import { fetchWatchlist } from "@/lib/watchlist";
 
@@ -10,6 +11,7 @@ import { fetchWatchlist } from "@/lib/watchlist";
  * 살펴볼 5개를 새로 뽑아 텔레그램으로 보낸다. 예약 실행(.github/workflows/notify.yml)이 1시간마다 부른다.
  * 알파에 30일 넘게 있던 토큰이 바이낸스 선물에 올라오면 따로 한 통 더 보낸다.
  * 하루 한 번(UTC 0시대 실행)은 어제 마감 기준으로 상위 등급에 새로 들어온 코인을 따로 보낸다.
+ * OKX NES에 숏 정리 신호나 4시간봉 돌파가 새로 생기면 따로 보낸다.
  * 필요한 환경 변수: CRON_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
  */
 const RANK = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"];
@@ -75,6 +77,16 @@ export async function GET(request: Request) {
     alpha = `알파 확인 실패: ${e instanceof Error ? e.message : String(e)}`;
   }
 
+  // NES 관찰. 실패해도 나머지 알림은 보낸다
+  let nes: boolean | string;
+  try {
+    const text = await checkNes();
+    nes = text !== null;
+    if (text) nes = (await send(text)) ?? true;
+  } catch (e) {
+    nes = `NES 확인 실패: ${e instanceof Error ? e.message : String(e)}`;
+  }
+
   // 어제 마감 기준 새로 상위 등급에 든 코인. 일봉이 마감된 직후(UTC 0시대) 한 번만 보낸다.
   // 저장해 둔 상태 없이 "어제 마감 등급 vs 그 전날 마감 등급"으로 판단하므로 같은 코인이 반복되지 않는다.
   // 캐시된 워치리스트는 자정 전에 계산됐을 수 있어 여기서는 새로 계산한다
@@ -117,7 +129,7 @@ export async function GET(request: Request) {
 
   const picks = await buildPicks();
   if (picks.error !== null) {
-    return Response.json({ ok: false, error: `가격 조회 실패: ${picks.error}`, alpha, entered }, { status: 502 });
+    return Response.json({ ok: false, error: `가격 조회 실패: ${picks.error}`, alpha, entered, nes }, { status: 502 });
   }
 
   const time = new Date(picks.pickedAt).toLocaleTimeString("ko-KR", {
@@ -151,9 +163,9 @@ export async function GET(request: Request) {
   ].join("\n");
 
   const error = await send(text);
-  if (error) return Response.json({ ok: false, error, alpha, entered }, { status: 502 });
+  if (error) return Response.json({ ok: false, error, alpha, entered, nes }, { status: 502 });
 
   // 사이트의 "살펴볼 5개"도 다음에 열릴 때 새로 뽑게 한다
   revalidateTag("picks", { expire: 0 });
-  return Response.json({ ok: true, sent: picks.coins.map((c) => c.base), alpha, entered });
+  return Response.json({ ok: true, sent: picks.coins.map((c) => c.base), alpha, entered, nes });
 }
