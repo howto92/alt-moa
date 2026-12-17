@@ -26,12 +26,20 @@ type Coin = {
 };
 
 type Tier = { name: string; rate: number | null; n: number; pumpDays: number };
+/** 펌핑의 정의 (모델 기준) */
+type Goal = { windowDays: number; target: number };
 
 /** 직전 7일에 이미 이만큼 올랐으면 "이미 오른 코인"으로 본다 */
 const ALREADY_UP = 0.5;
 
 /** 점수에 들어가는 지표. label 은 모델이 쓰는 이름, head 는 표 머리글 */
 const FACTORS = [
+  { label: "바이낸스 알파", head: "알파", help: "바이낸스 알파(온체인 마켓) 토큰인지" },
+  {
+    label: "30일 펀딩 음수 비율",
+    head: "펀딩 음수",
+    help: "직전 30일 펀딩 정산 중 음수였던 비율. 요청 한도 때문에 점수 상위 150개만 계산",
+  },
   { label: "현물 거래가 몰린 곳", head: "현물 1위", help: "해외 7개 거래소 중 현물 거래대금 1위와 그 비중 (24시간)" },
   { label: "현물 ÷ 선물 거래대금", head: "현물÷선물", help: "해외 현물 거래대금 합 ÷ 바이낸스 선물 거래대금 (24시간)" },
   { label: "과거 펌핑 후 상태", head: "펌핑 이력", help: "직전 펌핑 고점에서 -50% 이상 빠졌는지, 고점 후 며칠 지났는지" },
@@ -61,7 +69,9 @@ function sortValue(c: Coin, key: SortKey): number | string | null {
 const SHORT: Record<string, string> = {
   "펌핑 이력 없음": "–",
   "펌핑 후 아직 -50% 안 빠짐": "아직 안 빠짐",
-  "-80% 넘게 하락": "-80% 아래",
+  "-90% 넘게 하락": "-90% 아래",
+  "알파 토큰": "알파",
+  "알파 아님": "–",
 };
 
 function usd(n: number | null) {
@@ -113,7 +123,7 @@ function cell(c: Coin, label: FactorLabel, bucket: string): ReactNode {
   return SHORT[text] ?? text;
 }
 
-export function WatchTable({ coins, tiers }: { coins: Coin[]; tiers: Tier[] }) {
+export function WatchTable({ coins, tiers, goal }: { coins: Coin[]; tiers: Tier[]; goal: Goal }) {
   const [query, setQuery] = useState("");
   const [hideUp, setHideUp] = useState(true);
   const [onlyTiered, setOnlyTiered] = useState(true);
@@ -216,7 +226,8 @@ export function WatchTable({ coins, tiers }: { coins: Coin[]; tiers: Tier[] }) {
                           <strong className="font-semibold text-ink">
                             {tier.rate === null ? "–" : `${(tier.rate * 100).toFixed(1)}%`}
                           </strong>
-                          가 7일 안에 2배 ({tier.n.toLocaleString()}일 중 {tier.pumpDays}일)
+                          가 {goal.windowDays}일 안에 {goal.target}배 ({tier.n.toLocaleString()}일 중{" "}
+                          {tier.pumpDays}일)
                         </span>
                         <span className="text-dim">{rows.length}개</span>
                       </span>

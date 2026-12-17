@@ -28,18 +28,23 @@ async function getJson(url: string) {
   return res.json();
 }
 
+/** 바이낸스 알파 토큰 (주식·RWA 토큰 제외). 키는 정규화한 심볼 */
+export async function fetchAlphaTokens() {
+  const alpha = (await getJson(ALPHA_LIST)) as {
+    data: { symbol: string; name: string; listingTime: number; stockState: boolean; rwaInfo: unknown }[];
+  };
+  return new Map(
+    alpha.data.filter((t) => !t.stockState && !t.rwaInfo).map((t) => [normalizeBase(t.symbol), t]),
+  );
+}
+
 export async function newAlphaListings(now = Date.now()): Promise<AlphaListing[]> {
-  const [alpha, fut] = await Promise.all([
-    getJson(ALPHA_LIST) as Promise<{
-      data: { symbol: string; name: string; listingTime: number; stockState: boolean; rwaInfo: unknown }[];
-    }>,
+  const [tokens, fut] = await Promise.all([
+    fetchAlphaTokens(),
     getJson("https://fapi.binance.com/fapi/v1/exchangeInfo") as Promise<{
       symbols: { symbol: string; baseAsset: string; quoteAsset: string; contractType: string; onboardDate: number }[];
     }>,
   ]);
-  const tokens = new Map(
-    alpha.data.filter((t) => !t.stockState && !t.rwaInfo).map((t) => [normalizeBase(t.symbol), t]),
-  );
   return fut.symbols.flatMap((s) => {
     if (s.contractType !== "PERPETUAL" || s.quoteAsset !== "USDT" || s.onboardDate < now - LOOKBACK) return [];
     const token = tokens.get(normalizeBase(s.baseAsset));

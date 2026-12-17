@@ -28,6 +28,10 @@ export type Features = {
   /** 현물 거래대금 1위 거래소와 그 비중 (표시용) */
   spotTop: { exchange: string; share: number } | null;
   pumpHist: "none" | "high" | "fresh" | "mid" | "old";
+  /** 바이낸스 알파에 있는지 (현재 기준) */
+  alpha: boolean;
+  /** 직전 30일 펀딩 정산 중 음수였던 비율 */
+  fundNeg30: number | null;
 };
 
 const DAY = 86_400_000;
@@ -78,6 +82,20 @@ export function pumpHistOf(past: PastPump[], now: number, close: number): Featur
   return days < 30 ? "fresh" : days < 90 ? "mid" : "old";
 }
 
+/** 펀딩 정산 한 건 */
+export type FundingPoint = { t: number; rate: number };
+
+/**
+ * closeTime 직전 30일 펀딩 정산 중 음수였던 비율. fund 는 시간순.
+ * 이력이 30일을 다 덮지 못하면(상장 30일 미만 등) null.
+ */
+export function fundNeg30Of(fund: FundingPoint[], closeTime: number): number | null {
+  const from = closeTime - 30 * DAY;
+  if (fund.length === 0 || fund[0].t > from + DAY) return null;
+  const xs = fund.filter((x) => x.t > from && x.t <= closeTime);
+  return xs.length ? xs.filter((x) => x.rate < 0).length / xs.length : null;
+}
+
 const bucket = (edges: number[], names: string[]) => (v: number | null) =>
   v === null ? null : names[edges.findIndex((e) => v < e) === -1 ? edges.length : edges.findIndex((e) => v < e)];
 
@@ -92,6 +110,12 @@ export const FEATURES: {
     label: "해외 현물 상장",
     help: "바이낸스·바이비트·OKX 현물 상장 여부 (현재 기준)",
     of: (f) => ({ none: "현물 없음 (선물만)", other: "바이비트·OKX 현물만", binance: "바이낸스 현물 있음" })[f.spot],
+  },
+  {
+    key: "alpha",
+    label: "바이낸스 알파",
+    help: "바이낸스 알파(온체인 마켓) 토큰인지 (현재 기준)",
+    of: (f) => (f.alpha ? "알파 토큰" : "알파 아님"),
   },
   {
     key: "kr",
@@ -156,6 +180,13 @@ export const FEATURES: {
     of: (f) => bucket([-0.2, 0.2, 1], ["20% 넘게 감소", "±20% 이내", "20~100% 증가", "2배 넘게 증가"])(f.oiChg7),
   },
   {
+    key: "fundNeg30",
+    label: "30일 펀딩 음수 비율",
+    help: "직전 30일 펀딩 정산 중 음수(숏이 롱에게 냄)였던 비율",
+    of: (f) =>
+      bucket([0.001, 0.1, 0.3], ["음수 없음", "10% 미만", "10~30%", "30% 이상 (숏 우세)"])(f.fundNeg30),
+  },
+  {
     key: "funding3d",
     label: "펀딩비 (직전 3일 평균)",
     help: "8시간 기준으로 환산한 펀딩비의 3일 평균",
@@ -198,12 +229,14 @@ export const FEATURES: {
     key: "fromHigh",
     label: "역대 고점 대비 위치",
     help: "종가 ÷ 선물 상장 이후 최고가",
-    of: (f) => bucket([0.2, 0.5, 0.8], ["-80% 넘게 하락", "-50~-80%", "-20~-50%", "고점 근처 (-20% 이내)"])(f.fromHigh),
+    of: (f) => bucket([0.1, 0.3, 0.6], ["-90% 넘게 하락", "-70~-90%", "-40~-70%", "고점 근처 (-40% 이내)"])(f.fromHigh),
   },
 ];
 
 /** 점수에 쓰는 지표. 전 기간 표본이 있고 분석에서 구분력이 확인된 것만 */
 export const SCORE_KEYS: (keyof Features)[] = [
+  "alpha",
+  "fundNeg30",
   "spotVenue",
   "spotToPerp",
   "pumpHist",

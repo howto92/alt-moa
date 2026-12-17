@@ -5,16 +5,18 @@
  * 먼저 scripts/pumps/fetch.ts 로 data/cache 를 채워야 한다.
  *
  * 정의
- *   펌핑일(t)  : t일 종가 대비 이후 7일 내 종가가 2배 이상
+ *   펌핑일(t)  : t일 종가 대비 이후 90일 내 종가가 10배 이상
  *                (고가가 아닌 종가 기준 — 순간 꼬리로 부풀려지는 걸 막는다)
  *   이벤트     : 연속된 펌핑일 묶음의 첫 날. 고점 이후 7일은 같은 이벤트로 본다
  *   모든 지표는 t일 종가 시점까지의 데이터만 쓴다 (미래 정보 없음)
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fetchAlphaTokens } from "../../src/lib/alpha-futures";
 import { fetchListings, normalizeBase } from "../../src/lib/listings";
 import {
   FEATURES,
   SCORE_KEYS,
+  fundNeg30Of,
   SPOT_EXCHANGES,
   median,
   priceFeatures,
@@ -30,11 +32,11 @@ import {
 
 const DIR = "data/cache";
 const DAY = 86_400_000;
-const WINDOW = 7;
+const WINDOW = 90;
 const COOLDOWN = 7;
-const TARGET = 2;
-/** 이 날짜 이전으로 배수를 정하고, 이후로 검증한다 */
-const SPLIT = Date.parse("2026-06-01");
+const TARGET = 10;
+/** 이 날짜 이전으로 배수를 정하고, 이후로 검증한다. 결과 확정에 90일이 걸려서 검증 기간을 넉넉히 둔다 */
+const SPLIT = Date.parse("2026-03-01");
 
 type Universe = { symbol: string; base: string; onboardDate: number }[];
 
@@ -50,6 +52,7 @@ async function main() {
     throw new Error(`상장 목록 조회 실패: ${JSON.stringify(listings.errors)}`);
   }
   const coinOf = new Map(listings.coins.map((c) => [c.base, c]));
+  const alphaTokens = await fetchAlphaTokens();
 
   type Sample = { f: Features; pump: boolean; eventStart: boolean; t: number };
   /** 심볼별 역대 고가와 유통량. 사이트의 실시간 채점이 참고한다 */
@@ -87,6 +90,7 @@ async function main() {
         ? "other"
         : "none";
     const kr = !!coin && (coin.upbit.includes("KRW") || coin.bithumb.includes("KRW"));
+    const alpha = alphaTokens.has(normalizeBase(u.base));
 
     // OI 이력: timestamp(00:00 UTC) 시점 값 = 전날 종가 시점
     const oiRaw =
@@ -164,6 +168,8 @@ async function main() {
           bars[t].qv,
         ),
         pumpHist: pumpHistOf(past, bars[t].t, close),
+        alpha,
+        fundNeg30: fundNeg30Of(fund, closeTime),
       };
     };
 
@@ -249,7 +255,9 @@ async function main() {
         }))
         .sort((a, b) => b.rate - a.rate),
     };
-  });
+  })
+    // 미결제약정 지표는 최근 30일치뿐이라, 결과 확정에 90일이 걸리는 지금 정의로는 표본이 없다
+    .filter((l) => l.samples > 0);
 
   const out = {
     generatedAt: new Date().toISOString(),
@@ -325,6 +333,10 @@ async function main() {
     trainRate,
     testRate: rateOf(test),
     tiers: TIERS.map((t, i) => ({ ...t, train: trainStats[i], test: testStats[i] })),
+    /** 펌핑 고점 30일 뒤 종가 변화의 중앙값 (화면 문구용) */
+    after30Median: median(
+      (events as { after30: number | null }[]).flatMap((e) => (e.after30 === null ? [] : [e.after30])),
+    ),
     ...model,
     /** 심볼별 역대 고가 (asOf 까지) */
     ath,

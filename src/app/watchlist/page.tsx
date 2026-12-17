@@ -59,8 +59,8 @@ export default async function WatchlistPage() {
             결과이고, 같은 기간 전체 평균은 {pct(model.testRate, 2)}입니다.
           </p>
           <p className="text-dim">
-            가장 높은 등급도 열에 아홉은 펌핑이 오지 않았고, 온 경우에도 고점 30일 뒤 중앙값은
-            -47%였습니다. 매수 신호가 아니라 살펴볼 후보를 좁히는 목록입니다. 장중에는 마감 전인
+            가장 높은 등급도 {pct(1 - (model.tiers[0].test.rate ?? 0), 0)}는 펌핑이 오지 않았고, 온
+            경우에도 고점 30일 뒤 중앙값은 {pct(model.after30Median, 0)}였습니다. 매수 신호가 아니라 살펴볼 후보를 좁히는 목록입니다. 장중에는 마감 전인
             오늘 봉으로 계산하므로 등급이 바뀔 수 있습니다.
           </p>
         </div>
@@ -77,13 +77,22 @@ export default async function WatchlistPage() {
           이번 갱신에서는 현물 집중도가 실제보다 높게 나올 수 있습니다.
         </p>
       )}
+      {watch.alphaError && (
+        <p className="text-sm text-dim">
+          바이낸스 알파 목록을 가져오지 못해, 이번 갱신에서는 모든 코인을 알파 아님으로 채점했습니다.
+        </p>
+      )}
       {watch.skipped > 0 && (
         <p className="text-sm text-dim">
           {watch.skipped}개 코인은 일봉을 받지 못해 이번 갱신에서 빠졌습니다.
         </p>
       )}
 
-      <WatchTable coins={coins} tiers={model.tiers.map((t) => ({ name: t.name, ...t.test }))} />
+      <WatchTable
+        coins={coins}
+        tiers={model.tiers.map((t) => ({ name: t.name, ...t.test }))}
+        goal={model.definition}
+      />
     </main>
   );
 }

@@ -12,7 +12,7 @@
     "lint": "eslint",
     "collect": "tsx scripts/collect.ts",
     "collect:watch": "tsx scripts/collect.ts --watch",
-    "pumps:update": "tsx scripts/pumps/fetch.ts --refresh && tsx scripts/pumps/fetch-spot.ts --refresh && tsx scripts/pumps/analyze.ts"
+    "pumps:update": "tsx scripts/pumps/fetch.ts --refresh --funding && tsx scripts/pumps/fetch-spot.ts --refresh && tsx scripts/pumps/analyze.ts"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",

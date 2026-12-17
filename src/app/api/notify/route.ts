@@ -1,17 +1,22 @@
 import { revalidateTag } from "next/cache";
 import model from "@/data/model.json";
 import { newAlphaListings } from "@/lib/alpha-futures";
-import { buildPicks } from "@/lib/cached";
+import { buildPicks, getListings, getMetrics } from "@/lib/cached";
+import { bybitUrl } from "@/lib/listings";
 import { reason } from "@/lib/pick-reason";
+import { fetchWatchlist } from "@/lib/watchlist";
 
 /**
  * 살펴볼 5개를 새로 뽑아 텔레그램으로 보낸다. 예약 실행(.github/workflows/notify.yml)이 1시간마다 부른다.
  * 알파에 30일 넘게 있던 토큰이 바이낸스 선물에 올라오면 따로 한 통 더 보낸다.
+ * 하루 한 번(UTC 0시대 실행)은 어제 마감 기준으로 상위 등급에 새로 들어온 코인을 따로 보낸다.
  * 필요한 환경 변수: CRON_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
  */
 const RANK = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"];
 /** 등급 표시 (높은 등급부터) */
 const TIER_MARK = ["🔥", "⭐", "👀"];
+/** 이 등급(0부터)보다 높은 등급에 새로 들어오면 알린다: 매우 유사, 유사 */
+const ENTRY_TIERS = 2;
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -70,9 +75,49 @@ export async function GET(request: Request) {
     alpha = `알파 확인 실패: ${e instanceof Error ? e.message : String(e)}`;
   }
 
+  // 어제 마감 기준 새로 상위 등급에 든 코인. 일봉이 마감된 직후(UTC 0시대) 한 번만 보낸다.
+  // 저장해 둔 상태 없이 "어제 마감 등급 vs 그 전날 마감 등급"으로 판단하므로 같은 코인이 반복되지 않는다.
+  // 캐시된 워치리스트는 자정 전에 계산됐을 수 있어 여기서는 새로 계산한다
+  let entered: string[] | string | null = null;
+  if (new Date().getUTCHours() === 0) {
+    try {
+      const [listings, metrics] = await Promise.all([getListings(), getMetrics()]);
+      const watch = await fetchWatchlist(listings, metrics);
+      if (watch.error !== null) throw new Error(watch.error);
+      const symbolOf = new Map(listings.coins.map((c) => [c.base, c.bybitSymbol]));
+      const found = watch.coins.filter(
+        (c) => c.closeTier < ENTRY_TIERS && c.prevCloseTier >= ENTRY_TIERS,
+      );
+      entered = found.map((c) => c.base);
+      if (found.length > 0) {
+        const error = await send(
+          [
+            "🆕 <b>펌핑 직전과 닮은 코인에 새로 들어옴</b> (어제 마감 기준)",
+            "",
+            ...found.map((c) => {
+              const symbol = symbolOf.get(c.base);
+              const name = symbol ? `<a href="${bybitUrl(symbol)}">${esc(c.base)}</a>` : esc(c.base);
+              const why = c.parts
+                .filter((p) => p.lift >= 2)
+                .sort((a, b) => b.lift - a.lift)
+                .slice(0, 3)
+                .map((p) => `   ▫️ ${esc(reason(c, p.label, p.bucket))} (×${p.lift.toFixed(1)})`);
+              return [`▪️ <b>${name}</b>${TIER_MARK[c.closeTier] ?? ""} ${model.tiers[c.closeTier].name}`, ...why].join("\n");
+            }),
+            "",
+            `👉 ${new URL(request.url).origin}/watchlist`,
+          ].join("\n"),
+        );
+        if (error) entered = error;
+      }
+    } catch (e) {
+      entered = `새 진입 확인 실패: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
   const picks = await buildPicks();
   if (picks.error !== null) {
-    return Response.json({ ok: false, error: `가격 조회 실패: ${picks.error}`, alpha }, { status: 502 });
+    return Response.json({ ok: false, error: `가격 조회 실패: ${picks.error}`, alpha, entered }, { status: 502 });
   }
 
   const time = new Date(picks.pickedAt).toLocaleTimeString("ko-KR", {
@@ -106,9 +151,9 @@ export async function GET(request: Request) {
   ].join("\n");
 
   const error = await send(text);
-  if (error) return Response.json({ ok: false, error, alpha }, { status: 502 });
+  if (error) return Response.json({ ok: false, error, alpha, entered }, { status: 502 });
 
   // 사이트의 "살펴볼 5개"도 다음에 열릴 때 새로 뽑게 한다
   revalidateTag("picks", { expire: 0 });
-  return Response.json({ ok: true, sent: picks.coins.map((c) => c.base), alpha });
+  return Response.json({ ok: true, sent: picks.coins.map((c) => c.base), alpha, entered });
 }

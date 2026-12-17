@@ -1,11 +1,11 @@
 /**
  * 펌핑 분석용 원본 데이터 다운로드 → data/cache/
  *   npx tsx scripts/pumps/fetch.ts            일봉 + OI 이력(최근 30일)
- *   npx tsx scripts/pumps/fetch.ts --funding  펀딩비 이력까지 (요청 제한 때문에 6~7분 걸림)
+ *   npx tsx scripts/pumps/fetch.ts --funding  펀딩비 이력까지 (처음엔 20~30분, 이후엔 이어 받아서 6~7분)
  *   npx tsx scripts/pumps/fetch.ts --refresh  일봉·OI를 새로 받는다 (매일 갱신용)
  * 이미 받은 파일은 건너뛴다.
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const FAPI = "https://fapi.binance.com";
 const DIR = "data/cache";
@@ -104,17 +104,46 @@ async function main() {
     300,
     refresh,
   );
-  if (process.argv.includes("--funding")) {
-    // 펀딩 이력은 5분당 500건 한도 → 0.7초에 1건
-    await download(
-      "funding",
-      symbols,
-      (s) => `${FAPI}/fapi/v1/fundingRate?symbol=${s}&limit=1000`,
-      1,
-      700,
-    );
-  }
+  if (process.argv.includes("--funding")) await downloadFunding(symbols);
   console.log("완료");
+}
+
+/** 펀딩 이력을 받을 시작 시각 (일봉 분석 기간의 시작) */
+const FUNDING_FROM = Date.parse("2024-03-01");
+
+/**
+ * 펀딩 이력은 한 번에 1000건까지라 시작 시각을 밀며 여러 번 받는다.
+ * 이미 받은 파일이 있으면 마지막 정산 이후만 이어 받는다.
+ * 5분당 500건 한도 → 0.7초에 1건
+ */
+async function downloadFunding(symbols: string[]) {
+  type Row = { fundingTime: number; fundingRate: string };
+  console.log(`funding: ${symbols.length}개 이어 받기`);
+  let failed = 0;
+  for (const symbol of symbols) {
+    const path = `${DIR}/funding/${symbol}.json`;
+    const old: Row[] = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : [];
+    // 예전 방식(최근 1000건만)으로 받은 파일은 앞이 비어 있으므로 처음부터 다시 받는다
+    const complete = old.length > 0 && old[0].fundingTime <= FUNDING_FROM + 9 * 3_600_000;
+    const rows = complete ? old : [];
+    let from = rows.length ? rows[rows.length - 1].fundingTime + 1 : FUNDING_FROM;
+    try {
+      for (;;) {
+        const page: Row[] = await getJson(
+          `${FAPI}/fapi/v1/fundingRate?symbol=${symbol}&startTime=${from}&limit=1000`,
+        );
+        await sleep(700);
+        rows.push(...page);
+        if (page.length < 1000) break;
+        from = page[page.length - 1].fundingTime + 1;
+      }
+      writeFileSync(path, JSON.stringify(rows));
+    } catch (e) {
+      failed++;
+      console.warn(`funding ${symbol} 실패: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  if (failed) console.warn(`funding: ${failed}개 실패`);
 }
 
 main();

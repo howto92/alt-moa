@@ -29,6 +29,10 @@ export function reason(c: Coin, label: string, bucket: string) {
       return `7일 수익률 ${text}`;
     case "역대 고점 대비 위치":
       return `역대 고점 대비 ${text}`;
+    case "바이낸스 알파":
+      return text === "알파 토큰" ? "바이낸스 알파 토큰" : "바이낸스 알파 아님";
+    case "30일 펀딩 음수 비율":
+      return `30일 펀딩 음수 비율 ${text}`;
     default:
       return text;
   }

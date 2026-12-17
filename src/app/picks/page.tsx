@@ -35,7 +35,8 @@ export default async function PicksPage() {
           날의 펌핑 확률이 평균의 몇 배였는지입니다.
         </p>
         <p className="max-w-[68ch] text-[15px] leading-relaxed text-dim">
-          매수 신호가 아닙니다. 가장 높은 등급도 열에 아홉은 펌핑이 오지 않았습니다.
+          매수 신호가 아닙니다. 가장 높은 등급도{" "}
+          {Math.round((1 - (model.tiers[0].test.rate ?? 0)) * 100)}%는 펌핑이 오지 않았습니다.
         </p>
       </header>
 
@@ -64,7 +65,8 @@ export default async function PicksPage() {
                     <CoinName base={c.base} href={c.bybitUrl} />
                   </span>
                   <span className="text-sm text-dim">
-                    {tier.name}, 이 등급의 {((tier.test.rate ?? 0) * 100).toFixed(1)}%가 7일 안에 2배
+                    {tier.name}, 이 등급의 {((tier.test.rate ?? 0) * 100).toFixed(1)}%가{" "}
+                    {model.definition.windowDays}일 안에 {model.definition.target}배
                   </span>
                 </div>
               </div>
