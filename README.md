@@ -112,7 +112,10 @@ npm run dev          # http://localhost:3000
 npm run build        # 배포 전 확인
 npm run pumps:update # 과거 데이터를 다시 받아 통계와 점수 기준을 새로 만든다
 npx tsx scripts/icons.ts  # 코인 아이콘 주소 목록 갱신
+npx tsx scripts/watchlist.ts --top 30  # 지금 워치리스트 점수를 JSON으로 출력
 ```
+
+Claude Code에서 쓰는 알트선별 에이전트가 `.claude/agents/alt-picker.md`에 있습니다. 워치리스트 점수에 코인 생태계(섹터, 언락, 상장 경로, 파생 상태)와 매크로(금리, 유동성, ETF 흐름, BTC 국면) 판단을 더해 살펴볼 후보를 근거와 위험과 함께 정리합니다. 코드는 고치지 않습니다.
 
 `pumps:update`는 바이낸스 선물 일봉과 7개 거래소 현물 일봉을 `data/cache/`에 받은 뒤 `src/data/pumps.json`(펌핑 목록)과 `src/data/model.json`(지표별 배수, 등급 기준)을 다시 만듭니다. 사이트는 이 두 파일을 기준으로 채점하므로, 갱신한 뒤 커밋·push 해야 배포본에 반영됩니다. 자동으로 돌지 않습니다.
 
