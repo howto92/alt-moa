@@ -23,6 +23,8 @@ type Coin = {
   /** 바이비트 선물에 있는지 */
   bybit: boolean;
   bybitUrl: string | null;
+  /** OKX 선물에 있는지 */
+  okx: boolean;
 };
 
 type Tier = { name: string; rate: number | null; n: number; pumpDays: number };
@@ -128,6 +130,7 @@ export function WatchTable({ coins, tiers, goal }: { coins: Coin[]; tiers: Tier[
   const [hideUp, setHideUp] = useState(true);
   const [onlyTiered, setOnlyTiered] = useState(true);
   const [onlyBybit, setOnlyBybit] = useState(true);
+  const [hideOkx, setHideOkx] = useState(true);
 
   const [sort, setSort] = useState<Sort<SortKey>>({ key: "score", desc: true });
 
@@ -139,18 +142,20 @@ export function WatchTable({ coins, tiers, goal }: { coins: Coin[]; tiers: Tier[
           (!q || c.base.toUpperCase().includes(q)) &&
           (!hideUp || (c.ret7 ?? 0) < ALREADY_UP) &&
           (!onlyTiered || c.tier < tiers.length - 1) &&
-          (!onlyBybit || c.bybit),
+          (!onlyBybit || c.bybit) &&
+          (!hideOkx || !c.okx),
       ),
       (c) => sortValue(c, sort.key),
       sort.desc,
     );
-  }, [coins, query, hideUp, onlyTiered, onlyBybit, tiers.length, sort]);
+  }, [coins, query, hideUp, onlyTiered, onlyBybit, hideOkx, tiers.length, sort]);
   const th = { sort, onSort: setSort };
 
   const toggles: [string, boolean, (v: boolean) => void][] = [
     ["7일간 50% 넘게 오른 코인 빼기", hideUp, setHideUp],
     ["닮은 코인만", onlyTiered, setOnlyTiered],
     ["바이비트 선물에 있는 코인만", onlyBybit, setOnlyBybit],
+    ["OKX 선물에 있는 코인 빼기", hideOkx, setHideOkx],
   ];
 
   return (

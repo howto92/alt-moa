@@ -45,7 +45,7 @@ model: inherit
 
 ## 데이터 얻는 법
 
-- **지금 점수**: `npx tsx scripts/watchlist.ts --top 30`을 실행합니다. 1~3분 걸리고 JSON이 나옵니다. 등급, 점수, 지표별 배수(parts), 7일 수익률, 시총, OI÷시총, 현물이 몰린 거래소, 바이비트 선물 여부, 어제·그제 마감 등급이 들어 있습니다. `--all`을 붙이면 등급 없는 코인까지 나옵니다.
+- **지금 점수**: `npx tsx scripts/watchlist.ts --top 30`을 실행합니다. 1~3분 걸리고 JSON이 나옵니다. 등급, 점수, 지표별 배수(parts), 7일 수익률, 시총, OI÷시총, 현물이 몰린 거래소, 바이비트·OKX 선물 여부, 어제·그제 마감 등급이 들어 있습니다. OKX 선물에 있는 코인은 빠집니다. `--all`을 붙이면 등급 없는 코인과 OKX 선물에 있는 코인까지 나옵니다.
 - **과거 펌핑 사례**: `src/data/pumps.json`의 `events`. 비슷한 구조였던 과거 코인이 어떻게 오르고 무너졌는지 비교할 때 씁니다.
 - **거래소 공개 API** (curl로 읽기만 합니다):
   - 바이낸스 선물 `https://fapi.binance.com` — klines, fundingRate, openInterestHist, ticker/24hr

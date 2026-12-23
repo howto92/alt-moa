@@ -10,7 +10,7 @@ import { fetchWatchlist } from "@/lib/watchlist";
 /**
  * 살펴볼 5개를 새로 뽑아 텔레그램으로 보낸다. 예약 실행(.github/workflows/notify.yml)이 1시간마다 부른다.
  * 알파에 30일 넘게 있던 토큰이 바이낸스 선물에 올라오면 따로 한 통 더 보낸다.
- * 하루 한 번(UTC 0시대 실행)은 어제 마감 기준으로 상위 등급에 새로 들어온 코인을 따로 보낸다.
+ * 하루 한 번(UTC 0시대 실행)은 어제 마감 기준으로 상위 등급에 새로 들어온 코인을 따로 보낸다 (OKX 선물에 있는 코인은 뺀다).
  * OKX NES에 숏 정리 신호나 4시간봉 돌파가 새로 생기면 따로 보낸다.
  * 필요한 환경 변수: CRON_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
  */
@@ -97,8 +97,9 @@ export async function GET(request: Request) {
       const watch = await fetchWatchlist(listings, metrics);
       if (watch.error !== null) throw new Error(watch.error);
       const symbolOf = new Map(listings.coins.map((c) => [c.base, c.bybitSymbol]));
+      const okxPerp = new Set(listings.coins.filter((c) => c.okx.perp).map((c) => c.base));
       const found = watch.coins.filter(
-        (c) => c.closeTier < ENTRY_TIERS && c.prevCloseTier >= ENTRY_TIERS,
+        (c) => c.closeTier < ENTRY_TIERS && c.prevCloseTier >= ENTRY_TIERS && !okxPerp.has(c.base),
       );
       entered = found.map((c) => c.base);
       if (found.length > 0) {

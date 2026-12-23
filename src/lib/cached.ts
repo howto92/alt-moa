@@ -34,7 +34,7 @@ export async function getWatchlist() {
 const ALREADY_UP = 0.5;
 
 /**
- * 지금 살펴볼 후보 5개. 점수가 높은 순서로, 이미 오른 코인과 등급이 없는 코인은 뺀다.
+ * 지금 살펴볼 후보 5개. 점수가 높은 순서로, 이미 오른 코인, 등급이 없는 코인, OKX 선물에 있는 코인은 뺀다.
  * (알림은 이걸 직접 불러 방금 뽑은 목록을 보낸다)
  */
 export async function buildPicks() {
@@ -50,6 +50,7 @@ export async function buildPicks() {
   const coins = watch.coins
     .filter((c) => c.tier < lastTier && (c.ret7 ?? 0) < ALREADY_UP)
     .filter((c) => !bybitKnown || coinOf.get(c.base)?.bybit.perp)
+    .filter((c) => !coinOf.get(c.base)?.okx.perp)
     .slice(0, 5)
     .map((c) => {
       const coin = coinOf.get(c.base);

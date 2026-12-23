@@ -31,7 +31,7 @@ export default async function PicksPage() {
         </div>
         <p className="max-w-[68ch] text-[15px] leading-relaxed">
           워치리스트에서 점수가 가장 높은 5개입니다. 7일간 50% 넘게 오른 코인은 이미 움직인 것으로
-          보고 뺐습니다. <span className="text-xs font-medium text-perp">×3.4</span> 는 그 조건이던
+          보고 뺐고, OKX 선물에 있는 코인도 뺐습니다. <span className="text-xs font-medium text-perp">×3.4</span> 는 그 조건이던
           날의 펌핑 확률이 평균의 몇 배였는지입니다.
         </p>
         <p className="max-w-[68ch] text-[15px] leading-relaxed text-dim">

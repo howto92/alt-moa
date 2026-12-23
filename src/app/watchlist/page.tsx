@@ -26,6 +26,7 @@ export default async function WatchlistPage() {
     listings.coins.map((c) => [c.base, toRow(c, metrics.byBase[c.base])]),
   );
   const bybitPerp = new Set(listings.coins.filter((c) => c.bybit.perp).map((c) => c.base));
+  const okxPerp = new Set(listings.coins.filter((c) => c.okx.perp).map((c) => c.base));
   const bybitSymbol = new Map(listings.coins.map((c) => [c.base, c.bybitSymbol]));
   const coins = watch.coins.map((c) => {
     const row = rowOf.get(c.base);
@@ -35,6 +36,7 @@ export default async function WatchlistPage() {
       bybitUrl: symbol ? bybitUrl(symbol) : null,
       // 바이비트 목록을 못 받았으면(하나도 없으면) 전부 있는 것으로 본다
       bybit: bybitPerp.size === 0 || bybitPerp.has(c.base),
+      okx: okxPerp.has(c.base),
       funding: row?.funding ?? null,
       upbit: row?.upbit ?? [],
       bithumb: row?.bithumb ?? [],

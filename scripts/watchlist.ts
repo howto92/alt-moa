@@ -1,8 +1,8 @@
 /**
  * 사이트의 워치리스트를 지금 값으로 채점해 JSON으로 출력한다 (알트선별 에이전트용).
- *   npx tsx scripts/watchlist.ts            등급이 있는 코인 전부
+ *   npx tsx scripts/watchlist.ts            등급이 있는 코인 전부 (OKX 선물에 있는 코인은 뺀다)
  *   npx tsx scripts/watchlist.ts --top 30   점수 상위 30개
- *   npx tsx scripts/watchlist.ts --all      등급 없는 코인까지
+ *   npx tsx scripts/watchlist.ts --all      등급 없는 코인과 OKX 선물에 있는 코인까지
  */
 import model from "../src/data/model.json";
 import { fetchListings } from "../src/lib/listings";
@@ -22,7 +22,7 @@ async function main() {
   const coinOf = new Map(listings.coins.map((c) => [c.base, c]));
   const lastTier = model.tiers.length - 1;
   const coins = watch.coins
-    .filter((c) => all || c.tier < lastTier)
+    .filter((c) => all || (c.tier < lastTier && !coinOf.get(c.base)?.okx.perp))
     .slice(0, top)
     .map((c) => ({
       base: c.base,
@@ -35,6 +35,7 @@ async function main() {
       spotTop: c.spotTop,
       spotToPerp: c.spotToPerp,
       bybitPerp: !!coinOf.get(c.base)?.bybit.perp,
+      okxPerp: !!coinOf.get(c.base)?.okx.perp,
       closeTier: model.tiers[c.closeTier].name,
       prevCloseTier: model.tiers[c.prevCloseTier].name,
       parts: c.parts.map((p) => `${p.label}: ${p.bucket} ×${p.lift.toFixed(2)}`),
